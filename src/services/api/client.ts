@@ -1,0 +1,180 @@
+import { isSupabaseConfigured, assertSupabaseConfigured } from '../../lib/config';
+import { isValidUuid } from '../../lib/uuid';
+import { supabaseAuth } from '../supabase/auth';
+import { userDataService } from '../supabase/userData';
+import {
+  User,
+  SessionLog,
+  WorkoutSetLogInput,
+  ProgressMeasurement,
+  NotificationPreferences,
+} from '../../types';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+
+const USER_KEY = 'amplitude_user';
+const LEGACY_KEYS = [
+  USER_KEY,
+  'amplitude_sessions',
+  'amplitude_measurements',
+  'amplitude_notif_prefs',
+];
+
+async function cacheUser(user: User) {
+  if (!isValidUuid(user.id)) return;
+  await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+async function getCachedUser(): Promise<User | null> {
+  const raw = await AsyncStorage.getItem(USER_KEY);
+  if (!raw) return null;
+
+  const user = JSON.parse(raw) as User;
+  if (!isValidUuid(user.id)) {
+    await clearLegacyStorage();
+    return null;
+  }
+  return user;
+}
+
+async function clearLegacyStorage(): Promise<void> {
+  await AsyncStorage.multiRemove(LEGACY_KEYS);
+}
+
+async function resolveAuthUser(): Promise<User | null> {
+  const sessionUser = await supabaseAuth.getSessionUser();
+  if (sessionUser) {
+    await cacheUser(sessionUser);
+    return sessionUser;
+  }
+  return getCachedUser();
+}
+
+export const api = {
+  auth: {
+    async login(email: string, password: string): Promise<{ user: User }> {
+      assertSupabaseConfigured();
+      const user = await supabaseAuth.login(email, password);
+      await cacheUser(user);
+      return { user };
+    },
+
+    async register(data: {
+      email: string;
+      password: string;
+      firstName: string;
+      lastName: string;
+    }): Promise<{ user: User }> {
+      assertSupabaseConfigured();
+      const user = await supabaseAuth.register(data);
+      await cacheUser(user);
+      return { user };
+    },
+
+    async logout(): Promise<void> {
+      if (isSupabaseConfigured()) await supabaseAuth.logout();
+      await clearLegacyStorage();
+      await SecureStore.deleteItemAsync('amplitude_auth_token').catch(() => {});
+    },
+
+    async getStoredUser(): Promise<User | null> {
+      assertSupabaseConfigured();
+      return resolveAuthUser();
+    },
+
+    async updateUser(updates: Partial<User>, userId?: string): Promise<User> {
+      assertSupabaseConfigured();
+      const id = userId ?? (await resolveAuthUser())?.id;
+      if (!id || !isValidUuid(id)) throw new Error('Not authenticated');
+
+      const user = await supabaseAuth.updateProfile(id, updates);
+      await cacheUser(user);
+      return user;
+    },
+
+    async incrementPremiumPrompt(): Promise<void> {
+      const user = await resolveAuthUser();
+      if (!user || !isValidUuid(user.id)) return;
+      await supabaseAuth.incrementPremiumPrompt(user.id);
+    },
+
+    async updateEmail(newEmail: string, userId?: string): Promise<User> {
+      assertSupabaseConfigured();
+      const id = userId ?? (await resolveAuthUser())?.id;
+      if (!id || !isValidUuid(id)) throw new Error('Not authenticated');
+      const user = await supabaseAuth.updateEmail(id, newEmail);
+      await cacheUser(user);
+      return user;
+    },
+
+    async updatePassword(newPassword: string): Promise<void> {
+      assertSupabaseConfigured();
+      const user = await resolveAuthUser();
+      if (!user) throw new Error('Not authenticated');
+      await supabaseAuth.updatePassword(newPassword);
+    },
+  },
+
+  sessions: {
+    async getLogs(userId?: string): Promise<SessionLog[]> {
+      const id = userId ?? (await api.auth.getStoredUser())?.id;
+      if (!id || !isValidUuid(id)) return [];
+      return userDataService.getSessionLogs(id);
+    },
+
+    async getLogById(sessionLogId: string): Promise<SessionLog | null> {
+      const id = (await api.auth.getStoredUser())?.id;
+      if (!id || !isValidUuid(id)) return null;
+      return userDataService.getSessionLogById(id, sessionLogId);
+    },
+
+    async logSession(log: Omit<SessionLog, 'id'>): Promise<SessionLog> {
+      return userDataService.logSession(log);
+    },
+
+    async logSessionWithWorkoutSets(
+      log: Omit<SessionLog, 'id' | 'workoutSets'>,
+      sets: WorkoutSetLogInput[]
+    ): Promise<SessionLog> {
+      return userDataService.logSessionWithWorkoutSets(log, sets);
+    },
+  },
+
+  progress: {
+    async getMeasurements(userId?: string): Promise<ProgressMeasurement[]> {
+      const id = userId ?? (await api.auth.getStoredUser())?.id;
+      if (!id || !isValidUuid(id)) return [];
+      return userDataService.getMeasurements(id);
+    },
+
+    async addMeasurement(
+      data: Omit<ProgressMeasurement, 'id' | 'userId'>
+    ): Promise<ProgressMeasurement> {
+      const user = await api.auth.getStoredUser();
+      if (!user) throw new Error('Not authenticated');
+      return userDataService.addMeasurement(user.id, data);
+    },
+  },
+
+  community: {
+    getPosts: userDataService.getCommunityPosts.bind(userDataService),
+    createPost: userDataService.createPost.bind(userDataService),
+    toggleLike: userDataService.toggleLike.bind(userDataService),
+    getMemberProfile: userDataService.getCommunityMemberProfile.bind(userDataService),
+    getMemberStats: userDataService.getSharedProgressMeasurements.bind(userDataService),
+  },
+
+  notifications: {
+    async getPreferences(): Promise<NotificationPreferences> {
+      const user = await api.auth.getStoredUser();
+      if (!user) throw new Error('Not authenticated');
+      return userDataService.getNotificationPreferences(user.id);
+    },
+
+    async savePreferences(prefs: NotificationPreferences): Promise<void> {
+      const user = await api.auth.getStoredUser();
+      if (!user) throw new Error('Not authenticated');
+      return userDataService.saveNotificationPreferences(user.id, prefs);
+    },
+  },
+};

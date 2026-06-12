@@ -1,0 +1,168 @@
+export type SessionType = 'signature' | 'complementary';
+
+export type ProgramGoal =
+  | 'grand-ecart'
+  | 'pancake'
+  | 'backbend'
+  | 'active-flexibility'
+  | 'hip-mobility'
+  | 'oversplit'
+  | 'recovery'
+  | 'lower-body';
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string;
+  subscriptionStatus: 'trial' | 'active' | 'expired' | 'none';
+  subscriptionExpiresAt?: string;
+  currentProgramId?: string;
+  onboardingCompleted: boolean;
+  shareStatsCommunity: boolean;
+  createdAt: string;
+}
+
+export interface CommunityMemberProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string;
+  shareStatsCommunity: boolean;
+}
+
+export interface Video {
+  id: string;
+  title: string;
+  description: string;
+  durationSeconds: number;
+  thumbnailUrl: string;
+  /** ID Vimeo (ex. "76979871") — source gérée via le SaaS puis sync Supabase */
+  vimeoVideoId: string;
+  /** Hash optionnel pour vidéos non listées / privées (?h=…) */
+  vimeoHash?: string;
+  type: SessionType;
+  programId: string;
+  weekNumber: number;
+  orderInWeek: number;
+  status?: 'draft' | 'published' | 'archived';
+  publishedAt?: string;
+  updatedAt?: string;
+}
+
+export interface Program {
+  id: string;
+  title: string;
+  subtitle: string;
+  goal: ProgramGoal;
+  description: string;
+  durationWeeks: number;
+  coverImageUrl: string;
+  tagline: string;
+  signatureSessionId: string;
+  signatureSessionIds: string[];
+  complementarySessionIds: string[];
+  isPremium: boolean;
+}
+
+export interface WeekPlan {
+  weekNumber: number;
+  signatureSession: Video;
+  complementarySessions: Video[];
+  completedSessions: string[];
+}
+
+/** Exercice prescrit sur un training complémentaire (sync SaaS → Supabase) */
+export interface VideoExercise {
+  id: string;
+  videoId: string;
+  name: string;
+  muscleGroups?: string;
+  sortOrder: number;
+  targetSets: number;
+  targetReps: number;
+  thumbnailUrl?: string;
+}
+
+/** Série réalisée par l'utilisatrice */
+export interface WorkoutSetLog {
+  id: string;
+  sessionLogId: string;
+  exerciseId: string;
+  setNumber: number;
+  targetReps?: number;
+  reps?: number;
+  weightKg?: number;
+  completed: boolean;
+}
+
+export type WorkoutSetLogInput = Omit<WorkoutSetLog, 'id' | 'sessionLogId'>;
+
+export interface SessionLog {
+  id: string;
+  userId: string;
+  videoId: string;
+  programId: string;
+  completedAt: string;
+  durationSeconds: number;
+  notes?: string;
+  workoutSets?: WorkoutSetLog[];
+}
+
+export interface ProgressMeasurement {
+  id: string;
+  userId: string;
+  type: 'split' | 'pancake' | 'backbend' | 'hip' | 'custom';
+  label: string;
+  value: number;
+  unit: 'cm' | 'deg';
+  recordedAt: string;
+  photoUrl?: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatarUrl?: string;
+  content: string;
+  imageUrl?: string;
+  programTitle?: string;
+  sessionTitle?: string;
+  likes: number;
+  commentsCount: number;
+  createdAt: string;
+  likedByMe?: boolean;
+  userSharesStats?: boolean;
+}
+
+export interface CalendarDay {
+  date: string;
+  sessions: SessionLog[];
+  plannedSessions: Video[];
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  priceMonthly: number;
+  priceYearly: number;
+  currency: string;
+  features: string[];
+  trialDays: number;
+}
+
+export interface NotificationPreferences {
+  sessionReminders: boolean;
+  weeklyRecap: boolean;
+  communityUpdates: boolean;
+  programUpdates: boolean;
+  reminderTime: string;
+}
+
+export interface HealthSyncStatus {
+  appleHealthConnected: boolean;
+  googleFitConnected: boolean;
+  lastSyncAt?: string;
+}

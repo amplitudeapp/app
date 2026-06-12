@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Amplitude",
+    "slug": "amplitude",
+    "owner": "valgustdesign",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "amplitude",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.amplitude.app",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "Amplitude synchronise vos séances avec Apple Santé pour un suivi complet.",
+        "NSHealthUpdateUsageDescription": "Amplitude enregistre vos séances de souplesse dans Apple Santé."
+      }
+    },
+    "android": {
+      "softwareKeyboardLayoutMode": "pan",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.amplitude.app",
+      "predictiveBackGestureEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Amplitude accède à vos photos pour mesurer vos angles de souplesse.",
+          "cameraPermission": "Amplitude utilise la caméra pour photographier votre posture et mesurer vos progrès."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0A0A0A"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "65ce47d1-b6dd-4863-b78b-d466ada19ff4"
+      }
+    }
+  }
+}

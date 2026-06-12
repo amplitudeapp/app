@@ -1,0 +1,13 @@
+import { Stack } from 'expo-router';
+import { liquidStackScreenOptions } from '../../src/navigation/screenTransitions';
+
+export default function AuthLayout() {
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        ...liquidStackScreenOptions,
+      }}
+    />
+  );
+}
