@@ -9,10 +9,8 @@ import { useAuth } from '../../src/context/AuthContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
 import { isAccountAlreadyExistsError } from '../../src/lib/authAccountExists';
 import { getEmailTypoHint, isValidEmail } from '../../src/lib/emailValidation';
-import { Image } from 'react-native';
 import { getSupabase } from '../../src/lib/supabase';
 import { warmRegisterAppUser } from '../../src/services/auth/registerAppUser';
-import { fetchOnboardingImages } from '../../src/services/supabase/onboarding';
 import { spacing, radius, typography} from '../../src/theme';
 import { AppColors, colorsDark } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
@@ -44,7 +42,6 @@ export default function RegisterScreen() {
     if (!sb) return;
     void sb.auth.getSession();
     void warmRegisterAppUser(sb);
-    // Image prefetch is done post-registration (authenticated) inside submitRegister
   }, []);
 
   const redirectExistingAccount = (hint: string) => {
@@ -102,8 +99,6 @@ export default function RegisterScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
       });
-      // Now authenticated — fetch + prefetch onboarding images while navigating
-      void fetchOnboardingImages().then((urls) => Promise.all(urls.map((url) => Image.prefetch(url))));
       router.replace('/(auth)/onboarding');
     } catch (e) {
       if (isAccountAlreadyExistsError(e)) {

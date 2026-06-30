@@ -10,7 +10,7 @@ import {
   ScrollView,
   Switch,
   Platform,
-  ActivityIndicator,
+  ImageSourcePropType,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,6 @@ import { useTheme, ThemeMode } from '../../src/context/ThemeContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
 import { uploadProfileAvatar } from '../../src/lib/profileAvatarUpload';
 import { getOnboardingSteps } from '../../src/i18n';
-import { fetchOnboardingImages } from '../../src/services/supabase/onboarding';
 import { prefetchContent } from '../../src/lib/contentStore';
 import { prefetchHomeSessionCache } from '../../src/lib/homeSessionCache';
 import { api } from '../../src/services/api/client';
@@ -35,6 +34,14 @@ import { useTranslation } from '../../src/context/LocaleContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const INTRO_COUNT = 3;
+
+// Bundled onboarding images — instant display, no network required.
+// Replace slide1/2/3.jpg in assets/images/onboarding/ with the client's actual images.
+const ONBOARDING_IMAGES: ImageSourcePropType[] = [
+  require('../../assets/images/onboarding/slide1.jpg'),
+  require('../../assets/images/onboarding/slide2.jpg'),
+  require('../../assets/images/onboarding/slide3.jpg'),
+];
 
 const LEVELS: ExperienceLevel[] = ['beginner', 'intermediate', 'expert'];
 
@@ -58,17 +65,6 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [slideImages, setSlideImages] = useState<string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchOnboardingImages().then((images) => {
-      if (!cancelled) setSlideImages(images);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('beginner');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -81,11 +77,8 @@ export default function OnboardingScreen() {
   const totalSteps = INTRO_COUNT + 4;
   const isIntro = step < INTRO_COUNT;
   const isLast = step === totalSteps - 1;
-  const introImage = isIntro ? slideImages[step] : null;
-  const introCurrent =
-    isIntro && introImage
-      ? { ...introSteps[step], image: introImage }
-      : null;
+  const introImage: ImageSourcePropType | null = isIntro ? ONBOARDING_IMAGES[step] ?? null : null;
+  const introCurrent = isIntro && introImage != null ? { ...introSteps[step], image: introImage } : null;
 
   const levelLabels: Record<ExperienceLevel, string> = {
     beginner: t('onboarding.levelBeginner'),
@@ -334,20 +327,13 @@ export default function OnboardingScreen() {
     <View style={styles.root}>
       {isIntro && introCurrent ? (
         <ImageBackground
-          source={{ uri: introCurrent.image }}
+          source={introCurrent.image}
           style={styles.background}
           accessibilityIgnoresInvertColors
         />
       ) : (
         <View style={styles.setupBackground} />
       )}
-
-      {/* Spinner while intro images are being fetched/downloaded */}
-      {isIntro && slideImages.length === 0 ? (
-        <View style={styles.imageLoadingOverlay}>
-          <ActivityIndicator size="large" color="rgba(255,255,255,0.45)" />
-        </View>
-      ) : null}
 
       {isIntro && introCurrent ? (
         <View
@@ -547,11 +533,5 @@ const styles = StyleSheet.create({
   },
   footerIntro: {
     backgroundColor: 'transparent',
-  },
-  imageLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 0,
   },
 });
