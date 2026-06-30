@@ -82,19 +82,32 @@ export default function ProgressScreen() {
     pickDefaultMethod();
   }, [methods, selectedMethodId, user?.currentProgramId]);
 
+  // Reset all user-specific state when the logged-in user changes (e.g. logout → login)
+  const prevUserIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (user?.id === prevUserIdRef.current) return;
+    prevUserIdRef.current = user?.id;
+    setSessions([]);
+    setMeasurements([]);
+    setSelectedMethodId(null);
+    lastSessionFetchRef.current = 0;
+  }, [user?.id]);
+
   useFocusEffect(
     useCallback(() => {
-      api.progress.getMeasurements().then(setMeasurements);
+      if (!user?.id) return;
+      api.progress.getMeasurements(user.id).then(setMeasurements);
       const view = consumePendingProgressView();
       if (view) {
         setActiveTab(view.tab);
         setSelectedMethodId(view.methodId);
       }
-    }, [])
+    }, [user?.id])
   );
 
   useFocusEffect(
     useCallback(() => {
+      if (!user?.id) return;
       const now = Date.now();
       if (now - lastSessionFetchRef.current < 30_000 && sessions.length > 0) return;
 
@@ -102,7 +115,7 @@ export default function ProgressScreen() {
       setLoadingSessions(true);
 
       api.sessions
-        .getLogs()
+        .getLogs(user.id)
         .then(async (logs) => {
           if (cancelled) return;
           const uniqueIds = [...new Set(logs.map((log) => log.videoId))];
@@ -127,7 +140,7 @@ export default function ProgressScreen() {
       return () => {
         cancelled = true;
       };
-    }, [t, sessions.length])
+    }, [t, sessions.length, user?.id])
   );
 
   const filtered = useMemo(() => {

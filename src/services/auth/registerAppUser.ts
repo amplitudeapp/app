@@ -1,6 +1,6 @@
 import type { FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_ALREADY_EXISTS } from '../../lib/authAccountExists';
-import { withTimeout } from '../../lib/asyncTimeout';
+import { AUTH_REQUEST_TIMEOUT_MS, withTimeout } from '../../lib/asyncTimeout';
 
 // Shorter than the global auth timeout: if the Edge Function doesn't respond
 // quickly (warm-up should have fired already), fall through to the signUp()

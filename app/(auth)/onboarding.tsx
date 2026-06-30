@@ -10,6 +10,7 @@ import {
   ScrollView,
   Switch,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -334,6 +335,13 @@ export default function OnboardingScreen() {
         <View style={styles.setupBackground} />
       )}
 
+      {/* Spinner while intro images are being fetched/downloaded */}
+      {isIntro && slideImages.length === 0 ? (
+        <View style={styles.imageLoadingOverlay}>
+          <ActivityIndicator size="large" color="rgba(255,255,255,0.45)" />
+        </View>
+      ) : null}
+
       {isIntro && introCurrent ? (
         <View
           style={[
@@ -532,5 +540,11 @@ const styles = StyleSheet.create({
   },
   footerIntro: {
     backgroundColor: 'transparent',
+  },
+  imageLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 0,
   },
 });

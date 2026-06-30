@@ -44,8 +44,7 @@ export default function RegisterScreen() {
     if (!sb) return;
     void sb.auth.getSession();
     void warmRegisterAppUser(sb);
-    // Preload the actual onboarding images (custom from app_settings or defaults)
-    void fetchOnboardingImages().then((urls) => Promise.all(urls.map((url) => Image.prefetch(url))));
+    // Image prefetch is done post-registration (authenticated) inside submitRegister
   }, []);
 
   const redirectExistingAccount = (hint: string) => {
@@ -103,6 +102,8 @@ export default function RegisterScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
       });
+      // Now authenticated — fetch + prefetch onboarding images while navigating
+      void fetchOnboardingImages().then((urls) => Promise.all(urls.map((url) => Image.prefetch(url))));
       router.replace('/(auth)/onboarding');
     } catch (e) {
       if (isAccountAlreadyExistsError(e)) {
