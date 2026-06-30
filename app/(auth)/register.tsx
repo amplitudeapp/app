@@ -12,7 +12,7 @@ import { getEmailTypoHint, isValidEmail } from '../../src/lib/emailValidation';
 import { Image } from 'react-native';
 import { getSupabase } from '../../src/lib/supabase';
 import { warmRegisterAppUser } from '../../src/services/auth/registerAppUser';
-import { DEFAULT_ONBOARDING_IMAGES } from '../../src/services/supabase/onboarding';
+import { fetchOnboardingImages } from '../../src/services/supabase/onboarding';
 import { spacing, radius, typography} from '../../src/theme';
 import { AppColors, colorsDark } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
@@ -44,8 +44,8 @@ export default function RegisterScreen() {
     if (!sb) return;
     void sb.auth.getSession();
     void warmRegisterAppUser(sb);
-    // Preload onboarding background images while the user fills the form
-    void Promise.all(DEFAULT_ONBOARDING_IMAGES.map((url) => Image.prefetch(url)));
+    // Preload the actual onboarding images (custom from app_settings or defaults)
+    void fetchOnboardingImages().then((urls) => Promise.all(urls.map((url) => Image.prefetch(url))));
   }, []);
 
   const redirectExistingAccount = (hint: string) => {
