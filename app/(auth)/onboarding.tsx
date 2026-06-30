@@ -21,10 +21,7 @@ import { useTheme, ThemeMode } from '../../src/context/ThemeContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
 import { uploadProfileAvatar } from '../../src/lib/profileAvatarUpload';
 import { getOnboardingSteps } from '../../src/i18n';
-import {
-  DEFAULT_ONBOARDING_IMAGES,
-  fetchOnboardingImages,
-} from '../../src/services/supabase/onboarding';
+import { fetchOnboardingImages } from '../../src/services/supabase/onboarding';
 import { prefetchContent } from '../../src/lib/contentStore';
 import { prefetchHomeSessionCache } from '../../src/lib/homeSessionCache';
 import { api } from '../../src/services/api/client';
@@ -60,7 +57,7 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [slideImages, setSlideImages] = useState<string[]>([...DEFAULT_ONBOARDING_IMAGES]);
+  const [slideImages, setSlideImages] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
