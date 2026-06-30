@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../../src/components/ui/Button';
@@ -7,18 +7,24 @@ import { TextField } from '../../src/components/ui/TextField';
 import { AuthFormLayout } from '../../src/components/auth/AuthFormLayout';
 import { useAuth } from '../../src/context/AuthContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
+import { isAccountAlreadyExistsError } from '../../src/lib/authAccountExists';
+import { getEmailTypoHint, isValidEmail } from '../../src/lib/emailValidation';
+import { Image } from 'react-native';
+import { getSupabase } from '../../src/lib/supabase';
+import { warmRegisterAppUser } from '../../src/services/auth/registerAppUser';
+import { DEFAULT_ONBOARDING_IMAGES } from '../../src/services/supabase/onboarding';
 import { spacing, radius, typography} from '../../src/theme';
-import { AppColors } from '../../src/theme/colors';
+import { AppColors, colorsDark } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
-import { useThemedStyles } from '../../src/hooks/useThemedStyles';
-import { useTheme } from '../../src/context/ThemeContext';
+import { shadowsDark } from '../../src/theme/shadows';
 import { useTranslation } from '../../src/context/LocaleContext';
 
 const MIN_PASSWORD_LENGTH = 6;
+const authColors = colorsDark;
+const authShadows = shadowsDark;
+const styles = createStyles(authColors, authShadows);
 
 export default function RegisterScreen() {
-  const styles = useThemedStyles(createStyles);
-  const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
   const { register } = useAuth();
@@ -27,7 +33,33 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingHint, setLoadingHint] = useState('');
   const [error, setError] = useState('');
+  const warmedUpRef = useRef(false);
+
+  useEffect(() => {
+    if (warmedUpRef.current) return;
+    warmedUpRef.current = true;
+    const sb = getSupabase();
+    if (!sb) return;
+    void sb.auth.getSession();
+    void warmRegisterAppUser(sb);
+    // Preload onboarding background images while the user fills the form
+    void Promise.all(DEFAULT_ONBOARDING_IMAGES.map((url) => Image.prefetch(url)));
+  }, []);
+
+  const redirectExistingAccount = (hint: string) => {
+    Alert.alert(t('auth.alreadyRegistered'), hint, [
+      {
+        text: t('auth.login'),
+        onPress: () =>
+          router.replace({
+            pathname: '/(auth)/login',
+            params: { email: email.trim() },
+          }),
+      },
+    ]);
+  };
 
   const handleRegister = async () => {
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !password) {
@@ -40,15 +72,48 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (!isValidEmail(email.trim())) {
+      setError(t('auth.invalidEmail'));
+      return;
+    }
+
+    const emailTypo = getEmailTypoHint(email);
+    if (emailTypo) {
+      Alert.alert(t('auth.emailTypoTitle'), t('auth.emailTypoBody', { suggestion: emailTypo }), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('auth.continue'),
+          onPress: () => void submitRegister(),
+        },
+      ]);
+      return;
+    }
+
+    await submitRegister();
+  };
+
+  const submitRegister = async () => {
     setLoading(true);
+    setLoadingHint(t('auth.registerCreating'));
     setError('');
     try {
-      await register({ email: email.trim(), password, firstName: firstName.trim(), lastName: lastName.trim() });
+      await register({
+        email: email.trim(),
+        password,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+      });
       router.replace('/(auth)/onboarding');
     } catch (e) {
+      if (isAccountAlreadyExistsError(e)) {
+        redirectExistingAccount(t('auth.alreadyRegisteredLoginHint'));
+        return;
+      }
+
       setError(getAuthErrorMessage(e, t));
     } finally {
       setLoading(false);
+      setLoadingHint('');
     }
   };
 
@@ -57,13 +122,14 @@ export default function RegisterScreen() {
       footer={
         <>
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {loadingHint ? <Text style={styles.loadingHint}>{loadingHint}</Text> : null}
           <Button title={t('auth.createAccount')} onPress={handleRegister} loading={loading} fullWidth />
         </>
       }
     >
       <TouchableOpacity onPress={() => router.back()} style={styles.back}>
         <View style={styles.backCircle}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
+          <Ionicons name="arrow-back" size={22} color={authColors.text} />
         </View>
       </TouchableOpacity>
 
@@ -137,5 +203,11 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     row: { flexDirection: 'row', gap: spacing.sm },
     half: { flex: 1, marginBottom: 0 },
     error: { color: colors.error, textAlign: 'center', ...typography.bodySmall },
+    loadingHint: {
+      color: colors.textSecondary,
+      textAlign: 'center',
+      ...typography.bodySmall,
+      marginBottom: spacing.sm,
+    },
   });
 }
