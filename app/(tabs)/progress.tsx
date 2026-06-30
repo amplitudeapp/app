@@ -8,7 +8,7 @@ import {
   InteractionManager,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
@@ -21,11 +21,13 @@ import { ProgressPhotoGallery } from '../../src/components/progress/ProgressPhot
 import { setPendingAngleMeasure, consumePendingProgressView } from '../../src/lib/pendingAngleMeasure';
 import { filterMeasurementsByPeriod } from '../../src/lib/progressPhotoFilter';
 import { useProgressPhotoUrls } from '../../src/hooks/useProgressPhotoUrls';
+import { useMethods } from '../../src/hooks/useContent';
+import { useAuth } from '../../src/context/AuthContext';
+import { useSubscription } from '../../src/context/SubscriptionContext';
 import { api } from '../../src/services/api/client';
 import { contentService } from '../../src/services/supabase/content';
 import { formatDuration } from '../../src/lib/format';
 import { formatWorkoutSummary } from '../../src/lib/workoutHistory';
-import { getLocalizedProgressExercises } from '../../src/lib/angleMeasure';
 import { ProgressMeasurement, SessionLog } from '../../src/types';
 import { spacing, radius, typography } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
@@ -37,7 +39,7 @@ import { getProgressPeriods } from '../../src/i18n';
 
 type ProgressTab = 'courses' | 'stats';
 
-type SessionWithMeta = SessionLog & { videoTitle?: string; sessionType?: 'signature' | 'complementary' };
+type SessionWithMeta = SessionLog & { videoTitle?: string; sessionType?: 'signature' | 'complementary' | 'mobility' };
 
 export default function ProgressScreen() {
   const styles = useThemedStyles(createStyles);
@@ -45,20 +47,40 @@ export default function ProgressScreen() {
   const { t, locale, dateLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, isPremium } = useAuth();
+  const { requirePremium } = useSubscription();
+  const { methods, loading: methodsLoading } = useMethods();
   const [activeTab, setActiveTab] = useState<ProgressTab>('courses');
-  const progressExercises = useMemo(() => getLocalizedProgressExercises(t), [t]);
   const periods = useMemo(() => getProgressPeriods(locale), [locale]);
 
   const [sessions, setSessions] = useState<SessionWithMeta[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
 
   const [measurements, setMeasurements] = useState<ProgressMeasurement[]>([]);
-  const [selectedType, setSelectedType] = useState<ProgressMeasurement['type']>('split');
+  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null);
   const [period, setPeriod] = useState<'week' | 'month' | 'year'>('month');
 
   const [sheetVisible, setSheetVisible] = useState(false);
+  const lastSessionFetchRef = useRef<number>(0);
 
-  const selectedExercise = progressExercises.find((e) => e.type === selectedType);
+  const selectedMethod = methods.find((method) => method.id === selectedMethodId);
+
+  useEffect(() => {
+    if (methods.length === 0 || selectedMethodId) return;
+
+    async function pickDefaultMethod() {
+      if (user?.currentProgramId) {
+        const program = await contentService.getProgramById(user.currentProgramId);
+        if (program?.methodId && methods.some((method) => method.id === program.methodId)) {
+          setSelectedMethodId(program.methodId);
+          return;
+        }
+      }
+      setSelectedMethodId(methods[0].id);
+    }
+
+    pickDefaultMethod();
+  }, [methods, selectedMethodId, user?.currentProgramId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,34 +88,56 @@ export default function ProgressScreen() {
       const view = consumePendingProgressView();
       if (view) {
         setActiveTab(view.tab);
-        setSelectedType(view.type);
+        setSelectedMethodId(view.methodId);
       }
     }, [])
   );
 
-  useEffect(() => {
-    api.sessions.getLogs().then(async (logs) => {
-      const enriched = await Promise.all(
-        logs.map(async (log) => {
-          const video = await contentService.getVideoById(log.videoId);
-          return {
+  useFocusEffect(
+    useCallback(() => {
+      const now = Date.now();
+      if (now - lastSessionFetchRef.current < 30_000 && sessions.length > 0) return;
+
+      let cancelled = false;
+      setLoadingSessions(true);
+
+      api.sessions
+        .getLogs()
+        .then(async (logs) => {
+          if (cancelled) return;
+          const uniqueIds = [...new Set(logs.map((log) => log.videoId))];
+          const videos = await contentService.getVideosByIds(uniqueIds, { includeUnpublished: true });
+          if (cancelled) return;
+          const byId = new Map(videos.map((video) => [video.id, video]));
+          const enriched = logs.map((log) => ({
             ...log,
-            videoTitle: video?.title ?? t('common.session'),
-            sessionType: video?.type,
-          };
+            videoTitle: byId.get(log.videoId)?.title ?? t('common.session'),
+            sessionType: byId.get(log.videoId)?.type,
+          }));
+          lastSessionFetchRef.current = Date.now();
+          setSessions(enriched);
         })
-      );
-      setSessions(enriched);
-      setLoadingSessions(false);
-    });
-  }, []);
+        .catch(() => {
+          if (!cancelled) setSessions([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingSessions(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [t, sessions.length])
+  );
 
   const filtered = useMemo(() => {
-    const byType = measurements
-      .filter((m) => m.type === selectedType && m.unit === 'deg')
+    if (!selectedMethodId) return [];
+
+    const byMethod = measurements
+      .filter((m) => m.methodId === selectedMethodId && m.unit === 'deg')
       .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
-    return filterMeasurementsByPeriod(byType, period);
-  }, [measurements, selectedType, period]);
+    return filterMeasurementsByPeriod(byMethod, period);
+  }, [measurements, selectedMethodId, period]);
 
   const photoUrls = useProgressPhotoUrls(filtered);
 
@@ -118,13 +162,23 @@ export default function ProgressScreen() {
           title={t('progress.title')}
           large
           right={
-            <TouchableOpacity
-              style={styles.addBtn}
-              onPress={() => setSheetVisible(true)}
-              accessibilityLabel={t('progress.newMeasure')}
-            >
-              <Ionicons name="add" size={26} color={colors.textInverse} />
-            </TouchableOpacity>
+            isPremium ? (
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={() => setSheetVisible(true)}
+                accessibilityLabel={t('progress.newMeasure')}
+              >
+                <Ionicons name="add" size={26} color={colors.textInverse} />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={() => requirePremium('home')}
+                accessibilityLabel={t('progress.newMeasure')}
+              >
+                <Ionicons name="lock-closed" size={22} color={colors.textInverse} />
+              </TouchableOpacity>
+            )
           }
         />
 
@@ -179,7 +233,9 @@ export default function ProgressScreen() {
                         name={
                           session.sessionType === 'complementary'
                             ? 'barbell-outline'
-                            : 'checkmark-circle'
+                            : session.sessionType === 'mobility'
+                              ? 'body-outline'
+                              : 'checkmark-circle'
                         }
                         size={22}
                         color={colors.accent}
@@ -204,6 +260,12 @@ export default function ProgressScreen() {
               })
             )}
           </View>
+        ) : !isPremium ? (
+          <Card elevated style={styles.premiumGate}>
+            <Ionicons name="lock-closed-outline" size={32} color={colors.accent} />
+            <Text style={styles.premiumGateTitle}>{t('progress.statsPremiumTitle')}</Text>
+            <Text style={styles.premiumGateSub}>{t('progress.statsPremiumSub')}</Text>
+          </Card>
         ) : (
           <View>
             <View style={styles.segmented}>
@@ -223,18 +285,22 @@ export default function ProgressScreen() {
               style={styles.typePicker}
               contentContainerStyle={styles.typePickerContent}
             >
-              {progressExercises.map((exercise) => (
-                <Chip
-                  key={exercise.type}
-                  label={exercise.label}
-                  active={selectedType === exercise.type}
-                  onPress={() => setSelectedType(exercise.type)}
-                />
-              ))}
+              {methodsLoading ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : (
+                methods.map((method) => (
+                  <Chip
+                    key={method.id}
+                    label={method.title}
+                    active={selectedMethodId === method.id}
+                    onPress={() => setSelectedMethodId(method.id)}
+                  />
+                ))
+              )}
             </ScrollView>
 
             <Card elevated style={styles.summary}>
-              <Text style={styles.summaryLabel}>{selectedExercise?.label ?? selectedType}</Text>
+              <Text style={styles.summaryLabel}>{selectedMethod?.title ?? t('progress.tabStats')}</Text>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryValue}>
                   {latest ? `${latest.value}°` : '—'}
@@ -296,11 +362,11 @@ export default function ProgressScreen() {
       </ScrollView>
 
       <ProgressMeasureSheet
-        visible={sheetVisible}
+        visible={sheetVisible && isPremium}
         onClose={() => setSheetVisible(false)}
-        onPhotoReady={(presetKey, imageUri) => {
+        onPhotoReady={(presetKey, imageUri, methodId) => {
           setSheetVisible(false);
-          setPendingAngleMeasure(presetKey, imageUri);
+          setPendingAngleMeasure(presetKey, imageUri, methodId);
           InteractionManager.runAfterInteractions(() => {
             router.push({
               pathname: '/measure-angle',
@@ -395,6 +461,18 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.textMuted,
       textAlign: 'center',
       marginBottom: spacing.lg,
+    },
+    premiumGate: {
+      alignItems: 'center',
+      paddingVertical: spacing.xl,
+      gap: spacing.sm,
+    },
+    premiumGateTitle: { ...typography.h3, color: colors.text, textAlign: 'center' },
+    premiumGateSub: {
+      ...typography.bodySmall,
+      color: colors.textMuted,
+      textAlign: 'center',
+      lineHeight: 22,
     },
   });
 }
