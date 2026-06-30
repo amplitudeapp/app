@@ -284,11 +284,8 @@ export const supabaseAuth = {
     const sb = getSupabase();
     if (!sb) throw new Error('Supabase non configuré');
 
-    const { data: { session } } = await sb.auth.getSession();
-    await ensureProfile(userId, session?.user?.email ?? '', {
-      firstName: session?.user?.user_metadata?.first_name,
-      lastName: session?.user?.user_metadata?.last_name,
-    });
+    // Profile always exists before updateProfile is called (created during registration/login).
+    // Skipping the ensureProfile SELECT saves one round-trip on every profile update.
 
     const payload: Record<string, unknown> = {};
     if (updates.firstName !== undefined) payload.first_name = updates.firstName;

@@ -1,7 +1,10 @@
 import { isSupabaseConfigured, assertSupabaseConfigured } from '../../lib/config';
 import { isValidUuid } from '../../lib/uuid';
 import { supabaseAuth } from '../supabase/auth';
+import { checkAuthEmail, invalidateAuthEmailCheck, setupInitialPassword } from '../auth/emailAuth';
+import { deleteAccount as deleteAccountService } from '../auth/deleteAccount';
 import { userDataService } from '../supabase/userData';
+import { isSessionRevokedError } from '../auth/deviceSession';
 import {
   User,
   SessionLog,
@@ -42,12 +45,20 @@ async function clearLegacyStorage(): Promise<void> {
 }
 
 async function resolveAuthUser(): Promise<User | null> {
-  const sessionUser = await supabaseAuth.getSessionUser();
-  if (sessionUser) {
-    await cacheUser(sessionUser);
-    return sessionUser;
+  try {
+    const sessionUser = await supabaseAuth.getSessionUser();
+    if (sessionUser) {
+      await cacheUser(sessionUser);
+      return sessionUser;
+    }
+    await clearLegacyStorage();
+    return null;
+  } catch (error) {
+    if (isSessionRevokedError(error)) {
+      await clearLegacyStorage();
+    }
+    throw error;
   }
-  return getCachedUser();
 }
 
 export const api = {
@@ -67,7 +78,8 @@ export const api = {
     }): Promise<{ user: User }> {
       assertSupabaseConfigured();
       const user = await supabaseAuth.register(data);
-      await cacheUser(user);
+      void cacheUser(user);
+      invalidateAuthEmailCheck(data.email);
       return { user };
     },
 
@@ -113,6 +125,21 @@ export const api = {
       if (!user) throw new Error('Not authenticated');
       await supabaseAuth.updatePassword(newPassword);
     },
+
+    async requestPasswordReset(email: string): Promise<void> {
+      assertSupabaseConfigured();
+      await supabaseAuth.requestPasswordReset(email);
+    },
+
+    async deleteAccount(): Promise<void> {
+      assertSupabaseConfigured();
+      await deleteAccountService();
+      await clearLegacyStorage();
+      await SecureStore.deleteItemAsync('amplitude_auth_token').catch(() => {});
+    },
+
+    checkAuthEmail,
+    setupInitialPassword,
   },
 
   sessions: {
@@ -138,6 +165,11 @@ export const api = {
     ): Promise<SessionLog> {
       return userDataService.logSessionWithWorkoutSets(log, sets);
     },
+
+    getScheduled: userDataService.getScheduledSessions.bind(userDataService),
+    schedule: userDataService.scheduleSession.bind(userDataService),
+    deleteScheduled: userDataService.deleteScheduledSession.bind(userDataService),
+    completeScheduled: userDataService.completeScheduledSession.bind(userDataService),
   },
 
   progress: {
@@ -160,6 +192,8 @@ export const api = {
     getPosts: userDataService.getCommunityPosts.bind(userDataService),
     createPost: userDataService.createPost.bind(userDataService),
     toggleLike: userDataService.toggleLike.bind(userDataService),
+    getPostComments: userDataService.getPostComments.bind(userDataService),
+    addComment: userDataService.addComment.bind(userDataService),
     getMemberProfile: userDataService.getCommunityMemberProfile.bind(userDataService),
     getMemberStats: userDataService.getSharedProgressMeasurements.bind(userDataService),
   },
@@ -171,10 +205,10 @@ export const api = {
       return userDataService.getNotificationPreferences(user.id);
     },
 
-    async savePreferences(prefs: NotificationPreferences): Promise<void> {
-      const user = await api.auth.getStoredUser();
-      if (!user) throw new Error('Not authenticated');
-      return userDataService.saveNotificationPreferences(user.id, prefs);
+    async savePreferences(prefs: NotificationPreferences, userId?: string): Promise<void> {
+      const id = userId ?? (await api.auth.getStoredUser())?.id;
+      if (!id) throw new Error('Not authenticated');
+      return userDataService.saveNotificationPreferences(id, prefs);
     },
   },
 };

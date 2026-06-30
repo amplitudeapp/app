@@ -124,6 +124,8 @@ export default function OnboardingScreen() {
             premiumPrompts: false,
           };
 
+      // 1. Core DB writes in parallel — required before leaving this screen.
+      //    Pass user.id directly to savePreferences to avoid an extra profile fetch.
       await Promise.all([
         updateUser({
           onboardingCompleted: true,
@@ -131,22 +133,27 @@ export default function OnboardingScreen() {
           experienceLevel,
           ...(avatarUrl ? { avatarUrl } : {}),
         }),
-        api.notifications.savePreferences(notifPrefs),
+        api.notifications.savePreferences(notifPrefs, user.id),
       ]);
+
+      // 2. Native permission dialogs — show before navigation for proper UX.
+      let notifGranted = false;
       if (notificationsEnabled) {
-        const granted = await notificationService.requestPermissions();
-        if (granted) {
-          await syncPushTokenRegistration();
-        }
+        notifGranted = await notificationService.requestPermissions();
+      }
+      if (healthEnabled && Platform.OS === 'ios' && !isExpoGo() && hasAppleHealthNativeModule()) {
+        await healthService.requestPermissions();
       }
 
-      if (healthEnabled) {
-        if (Platform.OS === 'ios' && !isExpoGo() && hasAppleHealthNativeModule()) {
-          await healthService.requestPermissions();
-        }
-      }
-
+      // 3. Navigate immediately — don't wait for push token or content.
       router.replace('/(tabs)');
+
+      // 4. Background work after navigation (non-blocking).
+      //    syncPushTokenRegistration makes 2 network calls (Expo servers + Edge Function)
+      //    — keeping them off the critical path shaves 1–4s from the freeze.
+      if (notifGranted) {
+        void syncPushTokenRegistration();
+      }
       void prefetchContent(user.activeProgramIds, user.currentProgramId).then(() =>
         prefetchHomeSessionCache(user.id)
       );
