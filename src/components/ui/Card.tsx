@@ -99,9 +99,14 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     badge_accent: { backgroundColor: colors.accentSubtle },
     badge_success: { backgroundColor: colors.successMuted },
     badge_coral: { backgroundColor: colors.coralSubtle },
-    badgeText: { ...typography.caption, fontSize: 10, letterSpacing: 0.5 },
+    badgeText: {
+      ...typography.caption,
+      fontSize: 11,
+      letterSpacing: 0.2,
+      textTransform: 'none',
+    },
     badgeText_default: { color: colors.textSecondary },
-    badgeText_accent: { color: colors.accent },
+    badgeText_accent: { color: colors.accentText },
     badgeText_success: { color: colors.success },
     badgeText_coral: { color: colors.coral },
     chip: {
@@ -114,7 +119,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     chipActive: {
       backgroundColor: colors.accentSubtle,
-      borderColor: colors.accent,
+      borderColor: colors.accentText,
     },
     chipText: {
       ...typography.label,
@@ -122,7 +127,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.textSecondary,
     },
     chipTextActive: {
-      color: colors.accent,
+      color: colors.accentText,
       fontFamily: 'Satoshi-Bold',
     },
   });

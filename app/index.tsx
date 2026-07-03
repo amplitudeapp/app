@@ -1,21 +1,25 @@
+import { useEffect } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { useAuth } from '../src/context/AuthContext';
-import { AppColors } from '../src/theme/colors';
-import type { AppShadows } from '../src/theme/shadows';
-
-import { useThemedStyles } from '../src/hooks/useThemedStyles';
-import { useTheme } from '../src/context/ThemeContext';
+import { AppLaunchScreen } from '../src/components/ui/AppLaunchScreen';
+import { hideNativeSplash } from '../src/lib/appSplash';
+import { BRAND_ACCENT } from '../src/theme/brand';
 
 export default function Index() {
-  const styles = useThemedStyles(createStyles);
-  const { colors } = useTheme();
   const { isAuthenticated, isLoading, user } = useAuth();
 
+  useEffect(() => {
+    if (!isLoading) {
+      void hideNativeSplash();
+    }
+  }, [isLoading]);
+
   if (isLoading) {
+    if (Platform.OS === 'web') return <AppLaunchScreen />;
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color={colors.accent} />
+      <View style={styles.nativeBootOverlay} pointerEvents="none">
+        <ActivityIndicator size="small" color={BRAND_ACCENT} style={styles.nativeBootLoader} />
       </View>
     );
   }
@@ -31,13 +35,14 @@ export default function Index() {
   return <Redirect href="/(tabs)" />;
 }
 
-function createStyles(colors: AppColors, shadows: AppShadows) {
-  return StyleSheet.create({
-    loading: {
-      flex: 1,
-      backgroundColor: colors.background,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-  });
-}
+const styles = StyleSheet.create({
+  nativeBootOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nativeBootLoader: {
+    marginTop: 80,
+  },
+});

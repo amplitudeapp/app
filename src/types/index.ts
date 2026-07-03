@@ -1,4 +1,4 @@
-export type SessionType = 'signature' | 'complementary';
+export type SessionType = 'signature' | 'complementary' | 'mobility';
 
 export type ProgramGoal =
   | 'grand-ecart'
@@ -10,15 +10,24 @@ export type ProgramGoal =
   | 'recovery'
   | 'lower-body';
 
+export type ExperienceLevel = 'beginner' | 'intermediate' | 'expert';
+
+export type SubscriptionBilling = 'monthly' | 'annual' | 'lifetime';
+
 export interface User {
   id: string;
   email: string;
   firstName: string;
   lastName: string;
   avatarUrl?: string;
+  experienceLevel?: ExperienceLevel;
   subscriptionStatus: 'trial' | 'active' | 'expired' | 'none';
   subscriptionExpiresAt?: string;
-  currentProgramId?: string;
+  subscriptionPlan?: string | null;
+  subscriptionProductName?: string | null;
+  subscriptionBilling?: SubscriptionBilling | null;
+  currentProgramId?: string | null;
+  activeProgramIds: string[];
   onboardingCompleted: boolean;
   shareStatsCommunity: boolean;
   createdAt: string;
@@ -51,8 +60,32 @@ export interface Video {
   updatedAt?: string;
 }
 
+export interface ScheduledSession {
+  id: string;
+  userId: string;
+  videoId: string;
+  programId?: string;
+  videoTitle: string;
+  videoType: SessionType;
+  scheduledDate: string;
+  status: 'planned' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+export interface Method {
+  id: string;
+  title: string;
+  subtitle: string;
+  goal: ProgramGoal;
+  description: string;
+  coverImageUrl: string;
+  tagline: string;
+  sortOrder: number;
+}
+
 export interface Program {
   id: string;
+  methodId: string;
   title: string;
   subtitle: string;
   goal: ProgramGoal;
@@ -63,7 +96,9 @@ export interface Program {
   signatureSessionId: string;
   signatureSessionIds: string[];
   complementarySessionIds: string[];
-  isPremium: boolean;
+  mobilitySessionIds: string[];
+  sessionSectionOrder: string[];
+  sortOrder: number;
 }
 
 export interface WeekPlan {
@@ -78,11 +113,15 @@ export interface VideoExercise {
   id: string;
   videoId: string;
   name: string;
+  description?: string;
   muscleGroups?: string;
   sortOrder: number;
   targetSets: number;
   targetReps: number;
   thumbnailUrl?: string;
+  /** Vidéo démo depuis la banque d'exercices */
+  vimeoVideoId?: string;
+  vimeoHash?: string;
 }
 
 /** Série réalisée par l'utilisatrice */
@@ -113,6 +152,7 @@ export interface SessionLog {
 export interface ProgressMeasurement {
   id: string;
   userId: string;
+  methodId?: string;
   type: 'split' | 'pancake' | 'backbend' | 'hip' | 'custom';
   label: string;
   value: number;
@@ -137,20 +177,20 @@ export interface CommunityPost {
   userSharesStats?: boolean;
 }
 
+export interface CommunityComment {
+  id: string;
+  postId: string;
+  userId: string;
+  userName: string;
+  userAvatarUrl?: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface CalendarDay {
   date: string;
   sessions: SessionLog[];
   plannedSessions: Video[];
-}
-
-export interface SubscriptionPlan {
-  id: string;
-  name: string;
-  priceMonthly: number;
-  priceYearly: number;
-  currency: string;
-  features: string[];
-  trialDays: number;
 }
 
 export interface NotificationPreferences {
@@ -158,6 +198,8 @@ export interface NotificationPreferences {
   weeklyRecap: boolean;
   communityUpdates: boolean;
   programUpdates: boolean;
+  methodReminders: boolean;
+  premiumPrompts: boolean;
   reminderTime: string;
 }
 

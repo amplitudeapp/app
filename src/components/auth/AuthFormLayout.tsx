@@ -1,13 +1,17 @@
 import React from 'react';
 import { View, ScrollView, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardDismissAccessory } from '../ui/KeyboardDismissToolbar';
 import { spacing } from '../../theme';
-import { useThemedStyles } from '../../hooks/useThemedStyles';
-import { AppColors } from '../../theme/colors';
+import { colorsDark } from '../../theme/colors';
 import type { AppShadows } from '../../theme/shadows';
+import { shadowsDark } from '../../theme/shadows';
 
 /** Hauteur réservée pour le footer fixe (bouton + erreur + marges) */
 const FOOTER_RESERVED = 128;
+
+const authColors = colorsDark;
+const authShadows = shadowsDark;
 
 type AuthFormLayoutProps = {
   children: React.ReactNode;
@@ -16,11 +20,12 @@ type AuthFormLayoutProps = {
 };
 
 export function AuthFormLayout({ children, footer, contentStyle }: AuthFormLayoutProps) {
-  const styles = useThemedStyles(createStyles);
+  const styles = createStyles(authColors, authShadows);
   const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.root}>
+      <KeyboardDismissAccessory />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -45,7 +50,7 @@ export function AuthFormLayout({ children, footer, contentStyle }: AuthFormLayou
   );
 }
 
-function createStyles(colors: AppColors, _shadows: AppShadows) {
+function createStyles(colors: typeof authColors, _shadows: AppShadows) {
   return StyleSheet.create({
     root: {
       flex: 1,

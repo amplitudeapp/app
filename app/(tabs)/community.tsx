@@ -4,17 +4,20 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsive } from '../../src/hooks/useResponsive';
 import { Ionicons } from '@expo/vector-icons';
 import { PostCard } from '../../src/components/community/PostCard';
+import { PostCommentsSheet } from '../../src/components/community/PostCommentsSheet';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { Button } from '../../src/components/ui/Button';
 import { TextField } from '../../src/components/ui/TextField';
 import { api } from '../../src/services/api/client';
 import { useAuth } from '../../src/context/AuthContext';
-import { useSubscription } from '../../src/context/SubscriptionContext';
 import { CommunityPost } from '../../src/types';
 import { spacing, radius} from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
@@ -22,6 +25,7 @@ import type { AppShadows } from '../../src/theme/shadows';
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useTranslation } from '../../src/context/LocaleContext';
+import { KeyboardDismissAccessory } from '../../src/components/ui/KeyboardDismissToolbar';
 
 export default function CommunityScreen() {
   const styles = useThemedStyles(createStyles);
@@ -29,11 +33,12 @@ export default function CommunityScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, isPremium } = useAuth();
-  const { requirePremium } = useSubscription();
+  const { isTablet } = useResponsive();
+  const { user } = useAuth();
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [showComposer, setShowComposer] = useState(false);
   const [newPost, setNewPost] = useState('');
+  const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
   useEffect(() => {
     api.community.getPosts(user?.id).then(setPosts);
@@ -57,7 +62,6 @@ export default function CommunityScreen() {
 
   const handlePublish = async () => {
     if (!newPost.trim() || !user) return;
-    if (!isPremium && !requirePremium('community')) return;
 
     const post = await api.community.createPost(user.id, newPost);
     setPosts((prev) => [{ ...post, userName: t('common.you') }, ...prev]);
@@ -66,12 +70,33 @@ export default function CommunityScreen() {
   };
 
   const openComposer = () => {
-    if (!isPremium && !requirePremium('community')) return;
     setShowComposer(true);
   };
 
+  const openComments = (postId: string) => {
+    if (!user) return;
+    setCommentsPostId(postId);
+  };
+
+  const handleCommentAdded = (postId: string) => {
+    setPosts((prev) =>
+      prev.map((post) =>
+        post.id === postId
+          ? { ...post, commentsCount: post.commentsCount + 1 }
+          : post
+      )
+    );
+  };
+
+  const commentsPost = posts.find((post) => post.id === commentsPostId) ?? null;
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top + spacing.md }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: insets.top + spacing.md }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={insets.top}
+    >
+      <KeyboardDismissAccessory />
       <View style={styles.header}>
         <ScreenHeader
           title={t('community.title')}
@@ -100,8 +125,10 @@ export default function CommunityScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: spacing.lg,
-          paddingBottom: insets.bottom + 120,
+          paddingBottom: isTablet ? spacing.xl : insets.bottom + 120,
         }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         {posts.map((post) => (
@@ -109,12 +136,20 @@ export default function CommunityScreen() {
             key={post.id}
             post={post}
             onLike={() => handleLike(post.id)}
-            onComment={() => {}}
+            onComment={() => openComments(post.id)}
             onPressProfile={() => router.push(`/community/${post.userId}`)}
           />
         ))}
       </ScrollView>
-    </View>
+
+      <PostCommentsSheet
+        visible={commentsPostId !== null}
+        post={commentsPost}
+        userId={user?.id}
+        onClose={() => setCommentsPostId(null)}
+        onCommentAdded={handleCommentAdded}
+      />
+    </KeyboardAvoidingView>
   );
 }
 

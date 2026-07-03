@@ -10,6 +10,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsive } from '../../src/hooks/useResponsive';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
@@ -23,7 +24,6 @@ import { filterMeasurementsByPeriod } from '../../src/lib/progressPhotoFilter';
 import { useProgressPhotoUrls } from '../../src/hooks/useProgressPhotoUrls';
 import { useMethods } from '../../src/hooks/useContent';
 import { useAuth } from '../../src/context/AuthContext';
-import { useSubscription } from '../../src/context/SubscriptionContext';
 import { api } from '../../src/services/api/client';
 import { contentService } from '../../src/services/supabase/content';
 import { formatDuration } from '../../src/lib/format';
@@ -47,8 +47,8 @@ export default function ProgressScreen() {
   const { t, locale, dateLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, isPremium } = useAuth();
-  const { requirePremium } = useSubscription();
+  const { isTablet } = useResponsive();
+  const { user } = useAuth();
   const { methods, loading: methodsLoading } = useMethods();
   const [activeTab, setActiveTab] = useState<ProgressTab>('courses');
   const periods = useMemo(() => getProgressPeriods(locale), [locale]);
@@ -167,7 +167,7 @@ export default function ProgressScreen() {
         style={styles.container}
         contentContainerStyle={{
           paddingTop: insets.top + spacing.md,
-          paddingBottom: insets.bottom + 120,
+          paddingBottom: isTablet ? spacing.xl : insets.bottom + 120,
           paddingHorizontal: spacing.lg,
         }}
       >
@@ -175,23 +175,13 @@ export default function ProgressScreen() {
           title={t('progress.title')}
           large
           right={
-            isPremium ? (
-              <TouchableOpacity
-                style={styles.addBtn}
-                onPress={() => setSheetVisible(true)}
-                accessibilityLabel={t('progress.newMeasure')}
-              >
-                <Ionicons name="add" size={26} color={colors.textInverse} />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={styles.addBtn}
-                onPress={() => requirePremium('home')}
-                accessibilityLabel={t('progress.newMeasure')}
-              >
-                <Ionicons name="lock-closed" size={22} color={colors.textInverse} />
-              </TouchableOpacity>
-            )
+            <TouchableOpacity
+              style={styles.addBtn}
+              onPress={() => setSheetVisible(true)}
+              accessibilityLabel={t('progress.newMeasure')}
+            >
+              <Ionicons name="add" size={26} color={colors.textInverse} />
+            </TouchableOpacity>
           }
         />
 
@@ -218,7 +208,7 @@ export default function ProgressScreen() {
             </View>
 
             {loadingSessions ? (
-              <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
+              <ActivityIndicator color={colors.accentText} style={{ marginTop: spacing.xl }} />
             ) : sessions.length === 0 ? (
               <Card elevated style={styles.emptyCard}>
                 <Ionicons name="play-circle-outline" size={40} color={colors.textMuted} />
@@ -251,7 +241,7 @@ export default function ProgressScreen() {
                               : 'checkmark-circle'
                         }
                         size={22}
-                        color={colors.accent}
+                        color={colors.accentText}
                       />
                     </View>
                     <View style={styles.courseInfo}>
@@ -273,12 +263,6 @@ export default function ProgressScreen() {
               })
             )}
           </View>
-        ) : !isPremium ? (
-          <Card elevated style={styles.premiumGate}>
-            <Ionicons name="lock-closed-outline" size={32} color={colors.accent} />
-            <Text style={styles.premiumGateTitle}>{t('progress.statsPremiumTitle')}</Text>
-            <Text style={styles.premiumGateSub}>{t('progress.statsPremiumSub')}</Text>
-          </Card>
         ) : (
           <View>
             <View style={styles.segmented}>
@@ -299,7 +283,7 @@ export default function ProgressScreen() {
               contentContainerStyle={styles.typePickerContent}
             >
               {methodsLoading ? (
-                <ActivityIndicator color={colors.accent} />
+                <ActivityIndicator color={colors.accentText} />
               ) : (
                 methods.map((method) => (
                   <Chip
@@ -346,7 +330,7 @@ export default function ProgressScreen() {
                             {
                               height: Math.max(24, (m.value / maxVal) * 120),
                               backgroundColor:
-                                i === filtered.length - 1 ? colors.accent : colors.surfaceMuted,
+                                i === filtered.length - 1 ? colors.accentText : colors.surfaceMuted,
                             },
                           ]}
                         />
@@ -375,7 +359,7 @@ export default function ProgressScreen() {
       </ScrollView>
 
       <ProgressMeasureSheet
-        visible={sheetVisible && isPremium}
+        visible={sheetVisible}
         onClose={() => setSheetVisible(false)}
         onPhotoReady={(presetKey, imageUri, methodId) => {
           setSheetVisible(false);
@@ -432,7 +416,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     courseInfo: { flex: 1 },
     courseTitle: { ...typography.label, color: colors.text },
     courseMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 4 },
-    courseWorkout: { ...typography.caption, color: colors.accent, marginTop: 4 },
+    courseWorkout: { ...typography.caption, color: colors.accentText, marginTop: 4 },
     segmented: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
     typePicker: { marginBottom: spacing.lg },
     typePickerContent: {
@@ -474,18 +458,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.textMuted,
       textAlign: 'center',
       marginBottom: spacing.lg,
-    },
-    premiumGate: {
-      alignItems: 'center',
-      paddingVertical: spacing.xl,
-      gap: spacing.sm,
-    },
-    premiumGateTitle: { ...typography.h3, color: colors.text, textAlign: 'center' },
-    premiumGateSub: {
-      ...typography.bodySmall,
-      color: colors.textMuted,
-      textAlign: 'center',
-      lineHeight: 22,
     },
   });
 }

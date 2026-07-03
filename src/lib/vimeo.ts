@@ -1,5 +1,10 @@
 export type VimeoPlayerMode = 'signature' | 'complementary';
 
+export type VimeoFields = {
+  videoId: string;
+  hash: string | null;
+};
+
 /** IDs Vimeo publics pour la démo locale (remplacés via le SaaS → Supabase). */
 export const DEMO_VIMEO_IDS = {
   signature: '76979871',
@@ -7,11 +12,64 @@ export const DEMO_VIMEO_IDS = {
   complementaryB: '90509568',
 } as const;
 
+/** Extrait l'ID et le hash depuis un ID brut ou une URL Vimeo collée. */
+export function parseVimeoFields(rawId: string, rawHash?: string | null): VimeoFields {
+  let videoId = rawId.trim();
+  let hash = rawHash?.trim() || null;
+
+  if (/vimeo\.com/i.test(videoId) || !/^\d+$/.test(videoId)) {
+    const parsed = parseVimeoUrl(videoId);
+    if (parsed) {
+      videoId = parsed.videoId;
+      hash = hash || parsed.hash;
+    }
+  }
+
+  videoId = videoId.replace(/\?.*$/, '').replace(/\/$/, '');
+
+  return { videoId, hash: hash || null };
+}
+
+function parseVimeoUrl(input: string): VimeoFields | null {
+  try {
+    const url = input.startsWith('http') ? input : `https://${input}`;
+    const parsed = new URL(url);
+
+    if (parsed.hostname.includes('player.vimeo.com')) {
+      const match = parsed.pathname.match(/\/video\/(\d+)/);
+      if (!match) return null;
+      return {
+        videoId: match[1],
+        hash: parsed.searchParams.get('h'),
+      };
+    }
+
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const numeric = parts.find((part) => /^\d+$/.test(part));
+    if (!numeric) return null;
+
+    let extractedHash = parsed.searchParams.get('h');
+    if (!extractedHash) {
+      const idIndex = parts.indexOf(numeric);
+      const next = parts[idIndex + 1];
+      if (next && !/^\d+$/.test(next)) {
+        extractedHash = next;
+      }
+    }
+
+    return { videoId: numeric, hash: extractedHash };
+  } catch {
+    return null;
+  }
+}
+
 export function buildVimeoEmbedUrl(options: {
   videoId: string;
   hash?: string;
   mode: VimeoPlayerMode;
 }): string {
+  const vimeo = parseVimeoFields(options.videoId, options.hash);
+
   const params = new URLSearchParams({
     autoplay: '0',
     title: '0',
@@ -27,9 +85,9 @@ export function buildVimeoEmbedUrl(options: {
     params.set('controls', '0');
   }
 
-  if (options.hash) params.set('h', options.hash);
+  if (vimeo.hash) params.set('h', vimeo.hash);
 
-  return `https://player.vimeo.com/video/${options.videoId}?${params.toString()}`;
+  return `https://player.vimeo.com/video/${vimeo.videoId}?${params.toString()}`;
 }
 
 export function buildVimeoPlayerHtml(options: {

@@ -1,7 +1,19 @@
 import React from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  TouchableOpacity,
+  Platform,
+  Keyboard,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SetDraft } from '../../lib/workoutLog';
+import {
+  getWorkoutFieldAccessoryId,
+  KeyboardDismissAccessory,
+} from '../ui/KeyboardDismissToolbar';
 import { spacing, radius, typography } from '../../theme';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
@@ -9,56 +21,77 @@ import { AppColors } from '../../theme/colors';
 import type { AppShadows } from '../../theme/shadows';
 
 type SetLogRowProps = {
+  exerciseId: string;
   set: SetDraft;
   onChangeReps: (value: string) => void;
   onChangeWeight: (value: string) => void;
   onToggleComplete: () => void;
 };
 
-export function SetLogRow({ set, onChangeReps, onChangeWeight, onToggleComplete }: SetLogRowProps) {
+export function SetLogRow({
+  exerciseId,
+  set,
+  onChangeReps,
+  onChangeWeight,
+  onToggleComplete,
+}: SetLogRowProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const weightAccessoryId = getWorkoutFieldAccessoryId(exerciseId, set.setNumber, 'weight');
+  const repsAccessoryId = getWorkoutFieldAccessoryId(exerciseId, set.setNumber, 'reps');
 
   return (
-    <View style={styles.row}>
-      <View style={styles.setCell}>
-        <Text style={styles.setLabel}>{set.setNumber}</Text>
-      </View>
+    <>
+      {Platform.OS === 'ios' ? (
+        <>
+          <KeyboardDismissAccessory nativeID={weightAccessoryId} />
+          <KeyboardDismissAccessory nativeID={repsAccessoryId} />
+        </>
+      ) : null}
 
-      <TextInput
-        style={styles.input}
-        value={set.weightKg}
-        onChangeText={onChangeWeight}
-        keyboardType="decimal-pad"
-        placeholder="—"
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={`Série ${set.setNumber}, charge en kilogrammes`}
-      />
+      <View style={styles.row}>
+        <View style={styles.setCell}>
+          <Text style={styles.setLabel}>{set.setNumber}</Text>
+        </View>
 
-      <TextInput
-        style={styles.input}
-        value={set.reps}
-        onChangeText={onChangeReps}
-        keyboardType="number-pad"
-        placeholder={String(set.targetReps)}
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel={`Série ${set.setNumber}, répétitions`}
-      />
-
-      <TouchableOpacity
-        style={[styles.checkBtn, set.completed && styles.checkBtnDone]}
-        onPress={onToggleComplete}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: set.completed }}
-        accessibilityLabel={`Série ${set.setNumber} terminée`}
-      >
-        <Ionicons
-          name="checkmark"
-          size={18}
-          color={set.completed ? colors.textInverse : colors.textMuted}
+        <TextInput
+          style={styles.input}
+          value={set.weightKg}
+          onChangeText={onChangeWeight}
+          keyboardType="decimal-pad"
+          inputAccessoryViewID={Platform.OS === 'ios' ? weightAccessoryId : undefined}
+          placeholder="—"
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel={`Série ${set.setNumber}, charge en kilogrammes`}
         />
-      </TouchableOpacity>
-    </View>
+
+        <TextInput
+          style={styles.input}
+          value={set.reps}
+          onChangeText={onChangeReps}
+          keyboardType="number-pad"
+          inputAccessoryViewID={Platform.OS === 'ios' ? repsAccessoryId : undefined}
+          placeholder={String(set.targetReps)}
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel={`Série ${set.setNumber}, répétitions`}
+          onSubmitEditing={Platform.OS === 'android' ? Keyboard.dismiss : undefined}
+        />
+
+        <TouchableOpacity
+          style={[styles.checkBtn, set.completed && styles.checkBtnDone]}
+          onPress={onToggleComplete}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: set.completed }}
+          accessibilityLabel={`Série ${set.setNumber} terminée`}
+        >
+          <Ionicons
+            name="checkmark"
+            size={18}
+            color={set.completed ? colors.textInverse : colors.textMuted}
+          />
+        </TouchableOpacity>
+      </View>
+    </>
   );
 }
 

@@ -33,7 +33,7 @@ export function TabBar<T extends string>({ tabs, active, onChange }: TabBarProps
           activeIndex={activeIndex}
           itemWidth={tabWidth}
           height={TAB_HEIGHT}
-          color={colors.accent}
+          color={colors.tabBarActivePillBg}
           radius={radius.full}
           horizontalPadding={TAB_INSET}
           top={TAB_INSET}
@@ -63,7 +63,7 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
   return StyleSheet.create({
     container: {
       flexDirection: 'row',
-      backgroundColor: colors.surface,
+      backgroundColor: colors.tabBarContainerBg,
       borderRadius: radius.full,
       padding: TAB_INSET,
       marginBottom: spacing.lg,

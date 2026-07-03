@@ -74,7 +74,7 @@ export default function CommunityMemberScreen() {
       </TouchableOpacity>
 
       {loading ? (
-        <ActivityIndicator color={colors.accent} style={styles.loader} />
+        <ActivityIndicator color={colors.accentText} style={styles.loader} />
       ) : !profile ? (
         <Text style={styles.empty}>Profil introuvable.</Text>
       ) : (
@@ -88,7 +88,7 @@ export default function CommunityMemberScreen() {
             <Text style={styles.name}>{displayName}</Text>
             {profile.shareStatsCommunity ? (
               <View style={styles.badge}>
-                <Ionicons name="stats-chart" size={14} color={colors.accent} />
+                <Ionicons name="stats-chart" size={14} color={colors.accentText} />
                 <Text style={styles.badgeText}>Stats partagées</Text>
               </View>
             ) : (
@@ -177,7 +177,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     paddingVertical: spacing.xs,
     borderRadius: radius.full,
   },
-  badgeText: { ...typography.caption, color: colors.accent },
+  badgeText: { ...typography.caption, color: colors.accentText },
   privateHint: {
     ...typography.bodySmall,
     color: colors.textMuted,
@@ -211,7 +211,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   statDate: { ...typography.bodySmall, color: colors.textMuted, marginTop: 4 },
   statValue: {
     ...typography.h3,
-    color: colors.accent,
+    color: colors.accentText,
     fontFamily: 'Satoshi-Bold',
   },
   });

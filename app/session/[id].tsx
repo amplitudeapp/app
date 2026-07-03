@@ -4,9 +4,9 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
   ActivityIndicator,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,44 +18,74 @@ import { contentService } from '../../src/services/supabase/content';
 import { api } from '../../src/services/api/client';
 import { healthService } from '../../src/services/health';
 import { useAuth } from '../../src/context/AuthContext';
-import { useSubscription } from '../../src/context/SubscriptionContext';
 import { formatDuration } from '../../src/lib/format';
-import { canAccessVideo } from '../../src/lib/contentAccess';
+import { isVideoOnlySessionType } from '../../src/lib/sessionTypes';
 import { toWorkoutSetInputs, ExerciseDraft } from '../../src/lib/workoutLog';
 import { Video as VideoType, VideoExercise } from '../../src/types';
 import { spacing, radius, typography} from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 
+import { exitSession } from '../../src/navigation/sessionNavigation';
+import { cancelPlannedSessionReminder } from '../../src/lib/scheduledSessionReminders';
+import { ProgramCompleteSheet } from '../../src/components/home/ProgramCompleteSheet';
+import {
+  isProgramComplete,
+  registerProgramActivity,
+  resolveProgramIdForVideo,
+  restartProgramActivity,
+  syncActiveProgramsFromLogs,
+} from '../../src/lib/activePrograms';
+import {
+  filterLogsForProgramRun,
+  getProgramRestartAt,
+  markProgramCompleteCongratsShown,
+  wasProgramCompleteCongratsShown,
+} from '../../src/lib/programRestart';
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTheme } from '../../src/context/ThemeContext';
-
-const { width } = Dimensions.get('window');
 
 export default function SessionScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, scheduledId, returnTo } = useLocalSearchParams<{
+    id: string;
+    scheduledId?: string;
+    returnTo?: string;
+  }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, isPremium } = useAuth();
-  const { showPremiumModal, requirePremium } = useSubscription();
+  const { user, updateUser } = useAuth();
   const playerRef = useRef<VimeoPlayerHandle>(null);
 
   const [session, setSession] = useState<VideoType | undefined>();
   const [exercises, setExercises] = useState<VideoExercise[]>([]);
   const [loadingSession, setLoadingSession] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [completed, setCompleted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
+  const [videoFinished, setVideoFinished] = useState(false);
+  const [programCompleteVisible, setProgramCompleteVisible] = useState(false);
+  const [completedProgram, setCompletedProgram] = useState<{ id: string; title: string } | null>(
+    null
+  );
+  const pendingNavigationRef = useRef<{
+    isWorkout: boolean;
+    savedLogId: string;
+  } | null>(null);
 
   const isSignature = session?.type === 'signature';
-  const isWorkoutMode = !isSignature && exercises.length > 0;
+  const isMobility = session?.type === 'mobility';
+  const isVideoOnly = session ? isVideoOnlySessionType(session.type) : false;
+  const isWorkoutMode = exercises.length > 0 && session?.type === 'complementary';
+  const isSilentTraining = session?.type === 'complementary' && !isWorkoutMode;
   const progress = duration > 0 ? position / duration : 0;
   const progressPercent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
+  const canCompleteVideoSession =
+    !isVideoOnly || videoFinished || (duration > 0 && position >= duration * 0.98);
 
   useEffect(() => {
     if (!id) {
@@ -64,39 +94,67 @@ export default function SessionScreen() {
     }
 
     setLoadingSession(true);
+    setVideoFinished(false);
+    setPosition(0);
     Promise.all([
       contentService.getVideoById(id),
       contentService.getExercisesByVideoId(id),
     ]).then(([video, videoExercises]) => {
-      if (video && !canAccessVideo(video, isPremium)) {
-        setLoadingSession(false);
-        requirePremium('session');
-        router.back();
-        return;
-      }
       setSession(video);
       setExercises(videoExercises);
       if (video) setDuration(video.durationSeconds);
       setLoadingSession(false);
     });
-  }, [id, isPremium, requirePremium, router]);
+  }, [id, router]);
+
+  useEffect(() => {
+    if (!session || !user) return;
+
+    let cancelled = false;
+    void (async () => {
+      const programId =
+        session.programId ||
+        user.currentProgramId ||
+        (await resolveProgramIdForVideo(session.id));
+      if (cancelled || !programId) return;
+      await registerProgramActivity(user, programId, updateUser);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.id, session?.programId, user, updateUser]);
+
+  useEffect(() => {
+    if (!isSilentTraining || completed) return;
+    const timer = setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [isSilentTraining, completed]);
 
   const persistSession = useCallback(
-    async (workoutDrafts?: ExerciseDraft[]) => {
+    async (workoutDrafts?: ExerciseDraft[], elapsedOverride?: number) => {
       if (!session || completed || !user) return;
 
       setSaving(true);
       try {
         const setInputs = workoutDrafts ? toWorkoutSetInputs(workoutDrafts) : [];
-        const durationSeconds = Math.round(duration || session.durationSeconds);
+        const durationSeconds = Math.round(
+          elapsedOverride ??
+            ((isSilentTraining ? elapsedSeconds : duration) || session.durationSeconds)
+        );
 
         let savedLog;
+        const programId =
+          session.programId ||
+          user.currentProgramId ||
+          (await resolveProgramIdForVideo(session.id)) ||
+          '';
         if (setInputs.length > 0) {
           savedLog = await api.sessions.logSessionWithWorkoutSets(
             {
               userId: user.id,
               videoId: session.id,
-              programId: session.programId,
+              programId,
               completedAt: new Date().toISOString(),
               durationSeconds,
             },
@@ -106,10 +164,15 @@ export default function SessionScreen() {
           savedLog = await api.sessions.logSession({
             userId: user.id,
             videoId: session.id,
-            programId: session.programId,
+            programId,
             completedAt: new Date().toISOString(),
             durationSeconds,
           });
+        }
+
+        if (scheduledId) {
+          await api.sessions.completeScheduled(user.id, scheduledId);
+          await cancelPlannedSessionReminder(scheduledId);
         }
 
         await healthService.syncWorkout({
@@ -119,16 +182,45 @@ export default function SessionScreen() {
           endDate: new Date(),
         });
 
+        const logs = await api.sessions.getLogs(user.id);
+        await syncActiveProgramsFromLogs(user, logs, updateUser);
+
         setCompleted(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-        router.replace({
-          pathname: '/session-log/[id]',
-          params: { id: savedLog.id },
-        });
+        let showProgramComplete = false;
+        if (programId) {
+          const program = await contentService.getProgramById(programId);
+          const programVideos = program
+            ? await contentService.getVideosByProgram(programId)
+            : [];
+          const restartAt = await getProgramRestartAt(programId);
+          const runLogs = filterLogsForProgramRun(restartAt, logs);
+          if (
+            program &&
+            isProgramComplete(program, programVideos, runLogs) &&
+            !(await wasProgramCompleteCongratsShown(programId))
+          ) {
+            await markProgramCompleteCongratsShown(programId);
+            setCompletedProgram({ id: programId, title: program.title });
+            setProgramCompleteVisible(true);
+            pendingNavigationRef.current = {
+              isWorkout: setInputs.length > 0,
+              savedLogId: savedLog.id,
+            };
+            showProgramComplete = true;
+          }
+        }
 
-        if (!isPremium) {
-          setTimeout(() => showPremiumModal('session'), 600);
+        if (!showProgramComplete) {
+          if (setInputs.length > 0) {
+            exitSession(returnTo);
+          } else {
+            router.replace({
+              pathname: '/session-log/[id]',
+              params: { id: savedLog.id },
+            });
+          }
         }
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Impossible d\'enregistrer le training.';
@@ -137,7 +229,7 @@ export default function SessionScreen() {
         setSaving(false);
       }
     },
-    [session, completed, user, duration, isPremium, showPremiumModal, router]
+    [session, completed, user, duration, elapsedSeconds, isSilentTraining, router, scheduledId, updateUser, returnTo]
   );
 
   const handleComplete = useCallback(async () => {
@@ -145,16 +237,46 @@ export default function SessionScreen() {
   }, [persistSession]);
 
   const handleWorkoutComplete = useCallback(
-    async (drafts: ExerciseDraft[]) => {
-      await persistSession(drafts);
+    async (drafts: ExerciseDraft[], workoutElapsedSeconds: number) => {
+      await persistSession(drafts, workoutElapsedSeconds);
     },
     [persistSession]
   );
 
-  const togglePlay = async () => {
-    if (isPlaying) playerRef.current?.pause();
-    else playerRef.current?.play();
-  };
+  const finishAfterProgramComplete = useCallback(() => {
+    setProgramCompleteVisible(false);
+    const pending = pendingNavigationRef.current;
+    pendingNavigationRef.current = null;
+    if (!pending) return;
+
+    if (pending.isWorkout) {
+      exitSession(returnTo);
+      return;
+    }
+
+    router.replace({
+      pathname: '/session-log/[id]',
+      params: { id: pending.savedLogId },
+    });
+  }, [router, returnTo]);
+
+  const handleRedoProgram = useCallback(async () => {
+    if (!completedProgram || !user) return;
+    await restartProgramActivity(user, completedProgram.id, updateUser);
+    setProgramCompleteVisible(false);
+    pendingNavigationRef.current = null;
+    router.replace(`/program/${completedProgram.id}`);
+  }, [completedProgram, router, updateUser, user]);
+
+  const programCompleteModal = (
+    <ProgramCompleteSheet
+      visible={programCompleteVisible}
+      firstName={user?.firstName}
+      programTitle={completedProgram?.title}
+      onClose={finishAfterProgramComplete}
+      onRedo={handleRedoProgram}
+    />
+  );
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -165,7 +287,7 @@ export default function SessionScreen() {
   if (loadingSession) {
     return (
       <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={colors.accent} />
+        <ActivityIndicator size="large" color={colors.accentText} />
       </View>
     );
   }
@@ -178,92 +300,84 @@ export default function SessionScreen() {
     );
   }
 
+  const descriptionText = session.description?.trim();
+
   if (isWorkoutMode) {
     return (
-      <View style={styles.container}>
-        <View style={styles.hiddenPlayer} pointerEvents="none">
-          <VimeoPlayer
-            ref={playerRef}
-            videoId={session.vimeoVideoId}
-            hash={session.vimeoHash}
-            mode="complementary"
-            style={styles.hiddenVideo}
-            onReady={() => setPlayerReady(true)}
-            onProgress={(seconds, total) => {
-              setPosition(seconds);
-              if (total > 0) setDuration(total);
-            }}
-            onPlayingChange={setIsPlaying}
+      <>
+        <View style={styles.container}>
+          <ComplementaryWorkoutPlayer
+            session={session}
+            exercises={exercises}
+            saving={saving}
+            onClose={() => exitSession(returnTo)}
+            onComplete={handleWorkoutComplete}
           />
         </View>
-
-        <ComplementaryWorkoutPlayer
-          session={session}
-          exercises={exercises}
-          elapsedSeconds={position}
-          isPlaying={isPlaying}
-          completed={completed}
-          saving={saving}
-          onTogglePlay={togglePlay}
-          onClose={() => router.back()}
-          onComplete={handleWorkoutComplete}
-        />
-
-        {!playerReady ? (
-          <ActivityIndicator
-            size="small"
-            color={colors.accent}
-            style={styles.hiddenLoader}
-          />
-        ) : null}
-      </View>
+        {programCompleteModal}
+      </>
     );
   }
 
   return (
+    <>
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.closeBtn}>
+        <TouchableOpacity onPress={() => exitSession(returnTo)} style={styles.closeBtn}>
           <Ionicons name="close" size={24} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.sessionType}>
-            {isSignature ? 'Cours signature' : 'Training'}
+            {isSignature
+              ? 'Cours signature'
+              : isMobility
+                ? 'Mobilité / Échauffement'
+                : 'Training'}
           </Text>
           <Text style={styles.sessionTitle} numberOfLines={1}>{session.title}</Text>
         </View>
       </View>
 
-      <View style={styles.playerContainer}>
-        {!playerReady && (
-          <ActivityIndicator size="large" color={colors.accent} style={styles.loader} />
-        )}
-        <VimeoPlayer
-          ref={playerRef}
-          videoId={session.vimeoVideoId}
-          hash={session.vimeoHash}
-          mode={isSignature ? 'signature' : 'complementary'}
-          style={styles.video}
-          onReady={() => setPlayerReady(true)}
-          onProgress={(seconds, total) => {
-            setPosition(seconds);
-            if (total > 0) setDuration(total);
-          }}
-          onPlayingChange={setIsPlaying}
-          onComplete={handleComplete}
-        />
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.playerContainer}>
+          {isVideoOnly ? (
+            <>
+              {!playerReady && (
+                <ActivityIndicator size="large" color={colors.accentText} style={styles.loader} />
+              )}
+              <VimeoPlayer
+                ref={playerRef}
+                videoId={session.vimeoVideoId}
+                hash={session.vimeoHash}
+                mode="signature"
+                style={styles.video}
+                onReady={() => setPlayerReady(true)}
+                onProgress={(seconds, total) => {
+                  setPosition(seconds);
+                  if (total > 0) setDuration(total);
+                }}
+                onComplete={() => setVideoFinished(true)}
+              />
+            </>
+          ) : (
+            <View style={styles.silentOverlay}>
+              <Text style={styles.timer}>{formatTime(elapsedSeconds)}</Text>
+              <Text style={styles.timerTotal}>/ {formatDuration(session.durationSeconds)}</Text>
+              <Text style={styles.silentHint}>Séries · Répétitions · Respiration</Text>
+            </View>
+          )}
+        </View>
 
-        {!isSignature && (
-          <View style={styles.silentOverlay} pointerEvents="box-none">
-            <Text style={styles.timer}>{formatTime(position)}</Text>
-            <Text style={styles.timerTotal}>/ {formatDuration(session.durationSeconds)}</Text>
-            <Text style={styles.silentHint}>Séries · Répétitions · Respiration</Text>
-            <TouchableOpacity style={styles.playButton} onPress={togglePlay}>
-              <Ionicons name={isPlaying ? 'pause' : 'play'} size={36} color={colors.textInverse} />
-            </TouchableOpacity>
+        {descriptionText ? (
+          <View style={styles.descriptionSection}>
+            <Text style={styles.description}>{descriptionText}</Text>
           </View>
-        )}
-      </View>
+        ) : null}
+      </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
         <View style={styles.progressTrack}>
@@ -276,12 +390,25 @@ export default function SessionScreen() {
             <Text style={styles.completedText}>Séance enregistrée</Text>
           </View>
         ) : (
-          <TouchableOpacity style={styles.completeButton} onPress={handleComplete}>
-            <Text style={styles.completeButtonText}>Terminer la séance</Text>
+          <TouchableOpacity
+            style={[styles.completeButton, !canCompleteVideoSession && styles.completeButtonDisabled]}
+            onPress={handleComplete}
+            disabled={!canCompleteVideoSession || saving}
+          >
+            <Text
+              style={[
+                styles.completeButtonText,
+                !canCompleteVideoSession && styles.completeButtonTextDisabled,
+              ]}
+            >
+              Terminer la séance
+            </Text>
           </TouchableOpacity>
         )}
       </View>
     </View>
+    {programCompleteModal}
+    </>
   );
 }
 
@@ -289,15 +416,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   centered: { alignItems: 'center', justifyContent: 'center' },
-  hiddenPlayer: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    opacity: 0,
-    overflow: 'hidden',
-  },
-  hiddenVideo: { width: 1, height: 1 },
-  hiddenLoader: { position: 'absolute', top: -100 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -314,11 +432,28 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     justifyContent: 'center',
   },
   headerInfo: { flex: 1 },
-  sessionType: { ...typography.caption, color: colors.accent, fontSize: 10 },
+  sessionType: { ...typography.caption, color: colors.accentText, fontSize: 10 },
   sessionTitle: { ...typography.label, color: colors.text },
-  playerContainer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
-  video: { width, flex: 1 },
+  content: { flex: 1 },
+  contentContainer: { flexGrow: 1 },
+  playerContainer: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#000',
+    justifyContent: 'center',
+  },
+  video: { width: '100%', height: '100%' },
   loader: { position: 'absolute', alignSelf: 'center', zIndex: 1 },
+  descriptionSection: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  description: {
+    ...typography.body,
+    color: colors.textSecondary,
+    lineHeight: 24,
+  },
   silentOverlay: {
     position: 'absolute',
     left: 0,
@@ -337,16 +472,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   },
   timerTotal: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs },
   silentHint: { ...typography.bodySmall, color: colors.textSecondary, marginTop: spacing.lg },
-  playButton: {
-    marginTop: spacing.xl,
-    width: 80,
-    height: 80,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.accent,
-  },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   progressTrack: {
     height: 6,
@@ -363,7 +488,12 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     alignItems: 'center',
     ...shadows.accent,
   },
+  completeButtonDisabled: {
+    backgroundColor: colors.surfaceMuted,
+    ...shadows.sm,
+  },
   completeButtonText: { ...typography.label, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
+  completeButtonTextDisabled: { color: colors.textMuted },
   completedBanner: {
     flexDirection: 'row',
     alignItems: 'center',

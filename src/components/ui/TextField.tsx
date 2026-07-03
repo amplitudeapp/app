@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   ViewStyle,
   StyleProp,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { spacing, radius, typography } from '../../theme';
@@ -15,6 +16,7 @@ import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
 import { AppColors } from '../../theme/colors';
 import type { AppShadows } from '../../theme/shadows';
+import { KEYBOARD_DISMISS_ACCESSORY_ID } from './KeyboardDismissToolbar';
 
 type TextFieldProps = TextInputProps & {
   label?: string;
@@ -35,6 +37,7 @@ export function TextField({
   onFocus,
   onBlur,
   editable = true,
+  inputAccessoryViewID,
   ...rest
 }: TextFieldProps) {
   const styles = useThemedStyles(createStyles);
@@ -61,11 +64,12 @@ export function TextField({
           <Ionicons
             name={icon}
             size={20}
-            color={focused ? colors.accent : colors.textMuted}
+            color={focused ? colors.accentText : colors.textMuted}
             style={styles.leadingIcon}
           />
         ) : null}
         <TextInput
+          {...rest}
           style={[
             styles.input,
             rest.multiline && styles.inputMultiline,
@@ -76,6 +80,13 @@ export function TextField({
           placeholderTextColor={colors.textMuted}
           secureTextEntry={isPassword && hidden}
           editable={editable}
+          returnKeyType={rest.returnKeyType ?? (rest.multiline ? 'default' : 'done')}
+          blurOnSubmit={rest.blurOnSubmit ?? !rest.multiline}
+          inputAccessoryViewID={
+            Platform.OS === 'ios'
+              ? inputAccessoryViewID ?? KEYBOARD_DISMISS_ACCESSORY_ID
+              : inputAccessoryViewID
+          }
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -84,7 +95,6 @@ export function TextField({
             setFocused(false);
             onBlur?.(e);
           }}
-          {...rest}
         />
         {isPassword ? (
           <TouchableOpacity
@@ -136,7 +146,7 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
       paddingVertical: spacing.md,
     },
     fieldFocused: {
-      borderColor: colors.accent,
+      borderColor: colors.accentText,
       backgroundColor: colors.surfaceElevated,
     },
     fieldError: {

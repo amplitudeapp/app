@@ -12,6 +12,9 @@ import { useTranslation } from '../../src/context/LocaleContext';
 
 const SHEET_OVERLAP = radius.xl;
 const SHEET_BG = '#0B0B0B';
+/** Écran toujours sombre — ne pas utiliser colors.accent (noir en thème clair) */
+const WELCOME_ACCENT = '#EEDC9A';
+const WELCOME_ACCENT_TEXT = '#0A0A0A';
 
 export default function WelcomeScreen() {
   const styles = useThemedStyles(createStyles);
@@ -39,19 +42,11 @@ export default function WelcomeScreen() {
 
         <View style={styles.actions}>
           <Button
-            title={t('welcome.start')}
-            onPress={() => router.push('/(auth)/register')}
+            title={t('welcome.login')}
+            onPress={() => router.push('/(auth)/login')}
             fullWidth
             style={styles.primaryBtn}
             textStyle={styles.primaryBtnText}
-          />
-          <Button
-            title={t('welcome.login')}
-            variant="outline"
-            onPress={() => router.push('/(auth)/login')}
-            fullWidth
-            style={styles.secondaryBtn}
-            textStyle={styles.secondaryBtnText}
           />
         </View>
       </View>
@@ -91,12 +86,7 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
       marginBottom: spacing.xl,
     },
     actions: { gap: spacing.sm },
-    primaryBtn: { backgroundColor: colors.accent },
-    primaryBtnText: { color: '#0A0A0A' },
-    secondaryBtn: {
-      borderColor: 'rgba(255,255,255,0.25)',
-      backgroundColor: 'transparent',
-    },
-    secondaryBtnText: { color: '#FFFFFF' },
+    primaryBtn: { backgroundColor: WELCOME_ACCENT },
+    primaryBtnText: { color: WELCOME_ACCENT_TEXT, fontFamily: 'Satoshi-Bold' },
   });
 }

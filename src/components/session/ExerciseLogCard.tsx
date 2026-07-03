@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ExerciseDraft } from '../../lib/workoutLog';
 import { SetLogRow } from './SetLogRow';
@@ -12,6 +12,9 @@ import type { AppShadows } from '../../theme/shadows';
 type ExerciseLogCardProps = {
   exercise: ExerciseDraft;
   isCurrent: boolean;
+  showCurrentBadge?: boolean;
+  /** plain = contenu directement dans les marges écran (séance en cours) */
+  variant?: 'card' | 'plain';
   onChangeReps: (setNumber: number, value: string) => void;
   onChangeWeight: (setNumber: number, value: string) => void;
   onToggleComplete: (setNumber: number) => void;
@@ -20,18 +23,22 @@ type ExerciseLogCardProps = {
 export function ExerciseLogCard({
   exercise,
   isCurrent,
+  showCurrentBadge = true,
+  variant = 'card',
   onChangeReps,
   onChangeWeight,
   onToggleComplete,
 }: ExerciseLogCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const isPlain = variant === 'plain';
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
   return (
-    <View style={[styles.card, isCurrent && styles.cardCurrent]}>
-      {isCurrent ? (
+    <View style={isPlain ? styles.plain : [styles.card, isCurrent && styles.cardCurrent]}>
+      {isCurrent && showCurrentBadge ? (
         <View style={styles.currentBadge}>
-          <Ionicons name="flash" size={12} color={colors.accent} />
+          <Ionicons name="flash" size={12} color={colors.accentText} />
           <Text style={styles.currentLabel}>En cours</Text>
         </View>
       ) : null}
@@ -39,6 +46,28 @@ export function ExerciseLogCard({
       <Text style={styles.name}>{exercise.name}</Text>
       {exercise.muscleGroups ? (
         <Text style={styles.muscles}>{exercise.muscleGroups}</Text>
+      ) : null}
+      {exercise.description ? (
+        <View>
+          <TouchableOpacity
+            style={styles.descriptionToggle}
+            onPress={() => setDescriptionExpanded((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: descriptionExpanded }}
+          >
+            <Text style={styles.descriptionToggleText}>
+              {descriptionExpanded ? 'Masquer les consignes' : 'Voir les consignes'}
+            </Text>
+            <Ionicons
+              name={descriptionExpanded ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={colors.descriptionToggleColor}
+            />
+          </TouchableOpacity>
+          {descriptionExpanded ? (
+            <Text style={styles.description}>{exercise.description}</Text>
+          ) : null}
+        </View>
       ) : null}
 
       <View style={styles.tableHeader}>
@@ -52,6 +81,7 @@ export function ExerciseLogCard({
         {exercise.sets.map((set) => (
           <SetLogRow
             key={set.setNumber}
+            exerciseId={exercise.exerciseId}
             set={set}
             onChangeReps={(value) => onChangeReps(set.setNumber, value)}
             onChangeWeight={(value) => onChangeWeight(set.setNumber, value)}
@@ -65,6 +95,9 @@ export function ExerciseLogCard({
 
 function createStyles(colors: AppColors, shadows: AppShadows) {
   return StyleSheet.create({
+    plain: {
+      gap: spacing.md,
+    },
     card: {
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
@@ -75,7 +108,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       ...shadows.sm,
     },
     cardCurrent: {
-      borderColor: colors.accent,
+      borderColor: colors.accentText,
       ...shadows.accent,
     },
     currentBadge: {
@@ -85,7 +118,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     currentLabel: {
       ...typography.caption,
-      color: colors.accent,
+      color: colors.accentText,
       fontFamily: 'Satoshi-Bold',
       textTransform: 'uppercase',
       letterSpacing: 0.6,
@@ -98,6 +131,23 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     muscles: {
       ...typography.bodySmall,
       color: colors.textSecondary,
+    },
+    description: {
+      ...typography.bodySmall,
+      color: colors.textSecondary,
+      lineHeight: 20,
+      marginTop: spacing.sm,
+    },
+    descriptionToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
+    },
+    descriptionToggleText: {
+      ...typography.label,
+      color: colors.descriptionToggleColor,
+      fontFamily: 'Satoshi-Bold',
     },
     tableHeader: {
       flexDirection: 'row',

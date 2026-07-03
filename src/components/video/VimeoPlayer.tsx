@@ -1,7 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
-import { StyleSheet, ViewStyle } from 'react-native';
+import { StyleSheet, View, ViewStyle } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { buildVimeoPlayerHtml, VimeoPlayerMode } from '../../lib/vimeo';
+import { buildVimeoEmbedUrl, buildVimeoPlayerHtml, parseVimeoFields, VimeoPlayerMode } from '../../lib/vimeo';
 
 export type VimeoPlayerHandle = {
   play: () => void;
@@ -12,6 +12,8 @@ type Props = {
   videoId: string;
   hash?: string;
   mode: VimeoPlayerMode;
+  /** direct = lecteur Vimeo natif (fiable sur mobile). interactive = API Vimeo pour la progression. */
+  presentation?: 'direct' | 'interactive';
   style?: ViewStyle;
   onReady?: () => void;
   onProgress?: (position: number, duration: number) => void;
@@ -20,14 +22,34 @@ type Props = {
 };
 
 export const VimeoPlayer = forwardRef<VimeoPlayerHandle, Props>(function VimeoPlayer(
-  { videoId, hash, mode, style, onReady, onProgress, onPlayingChange, onComplete },
+  {
+    videoId,
+    hash,
+    mode,
+    presentation = 'interactive',
+    style,
+    onReady,
+    onProgress,
+    onPlayingChange,
+    onComplete,
+  },
   ref
 ) {
   const webRef = useRef<WebView>(null);
+  const vimeo = useMemo(() => parseVimeoFields(videoId, hash), [videoId, hash]);
+  const embedUrl = useMemo(
+    () => buildVimeoEmbedUrl({ videoId: vimeo.videoId, hash: vimeo.hash ?? undefined, mode }),
+    [vimeo.videoId, vimeo.hash, mode]
+  );
 
   const html = useMemo(
-    () => buildVimeoPlayerHtml({ videoId, hash, mode }),
-    [videoId, hash, mode]
+    () =>
+      buildVimeoPlayerHtml({
+        videoId: vimeo.videoId,
+        hash: vimeo.hash ?? undefined,
+        mode,
+      }),
+    [vimeo.videoId, vimeo.hash, mode]
   );
 
   useImperativeHandle(ref, () => ({
@@ -47,22 +69,40 @@ export const VimeoPlayer = forwardRef<VimeoPlayerHandle, Props>(function VimeoPl
     }
   };
 
+  if (!vimeo.videoId) {
+    return <View style={[styles.empty, style]} />;
+  }
+
+  const webViewProps =
+    presentation === 'direct'
+      ? {
+          source: { uri: embedUrl },
+          onLoadEnd: () => onReady?.(),
+        }
+      : {
+          source: { html, baseUrl: 'https://player.vimeo.com' },
+          onMessage: handleMessage,
+        };
+
   return (
     <WebView
       ref={webRef}
-      source={{ html }}
+      {...webViewProps}
       style={[styles.webview, style]}
-      onMessage={handleMessage}
       allowsInlineMediaPlayback
+      allowsFullscreenVideo
       mediaPlaybackRequiresUserAction={false}
       javaScriptEnabled
+      domStorageEnabled
       scrollEnabled={false}
       bounces={false}
       originWhitelist={['*']}
+      setSupportMultipleWindows={false}
     />
   );
 });
 
 const styles = StyleSheet.create({
-  webview: { flex: 1, backgroundColor: '#000' },
+  webview: { backgroundColor: '#000' },
+  empty: { backgroundColor: '#000' },
 });

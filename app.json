@@ -5,32 +5,40 @@
     "owner": "valgustdesign",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/brand-logo.png",
     "scheme": "amplitude",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "userInterfaceStyle": "dark",
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "static"
+    },
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/amplitude-logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#000000"
     },
     "ios": {
-      "supportsTablet": false,
-      "bundleIdentifier": "com.amplitude.app",
+      "supportsTablet": true,
+      "bundleIdentifier": "app.amplitude.stretching",
+      "entitlements": {
+        "com.apple.developer.healthkit": true,
+        "com.apple.developer.healthkit.access": []
+      },
       "infoPlist": {
         "NSHealthShareUsageDescription": "Amplitude synchronise vos séances avec Apple Santé pour un suivi complet.",
-        "NSHealthUpdateUsageDescription": "Amplitude enregistre vos séances de souplesse dans Apple Santé."
+        "NSHealthUpdateUsageDescription": "Amplitude enregistre vos séances de souplesse dans Apple Santé.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.amplitude.app",
+      "package": "app.amplitude.stretching",
       "predictiveBackGestureEnabled": true,
       "permissions": [
         "android.permission.RECORD_AUDIO"
@@ -38,6 +46,15 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#000000",
+          "image": "./assets/amplitude-logo.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
       "expo-font",
       "expo-secure-store",
       [
@@ -51,12 +68,20 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#0A0A0A"
+          "color": "#EEDC9A"
+        }
+      ],
+      [
+        "react-native-health",
+        {
+          "healthSharePermission": "Amplitude synchronise vos séances avec Apple Santé pour un suivi complet.",
+          "healthUpdatePermission": "Amplitude enregistre vos séances de souplesse dans Apple Santé."
         }
       ]
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "baseUrl": "/app-preview"
     },
     "extra": {
       "router": {},

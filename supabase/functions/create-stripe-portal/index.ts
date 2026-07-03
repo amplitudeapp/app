@@ -1,0 +1,92 @@
+// Stripe Customer Portal — manage / cancel subscription
+// Deploy: supabase functions deploy create-stripe-portal
+// Stripe Dashboard → Paramètres → Portail client : activer la résiliation
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
+import { getPublishableKey, getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
+import {
+  getStripeClient,
+  resolveStripeCustomerId,
+  stripeCorsHeaders,
+} from '../_shared/stripeSubscription.ts';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: stripeCorsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseAnonKey = getPublishableKey();
+  const serviceRoleKey = getSecretKey();
+  const encryptionKey = Deno.env.get('SETTINGS_ENCRYPTION_KEY');
+
+  if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey || !encryptionKey) {
+    return new Response(JSON.stringify({ error: 'Missing environment variables' }), {
+      status: 500,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: authData, error: authError } = await supabaseUser.auth.getUser();
+  if (authError || !authData.user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const userId = authData.user.id;
+  const userEmail = authData.user.email ?? undefined;
+  const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+  const stripe = await getStripeClient(supabase, encryptionKey);
+  if (!stripe) {
+    return new Response(JSON.stringify({ error: 'Stripe not configured' }), {
+      status: 500,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  try {
+    const customerId = await resolveStripeCustomerId(stripe, supabase, userId, userEmail);
+    if (!customerId) {
+      return new Response(JSON.stringify({ error: 'No Stripe customer found' }), {
+        status: 404,
+        headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const session = await stripe.billingPortal.sessions.create({
+      customer: customerId,
+      return_url: 'amplitude://subscription',
+    });
+
+    return new Response(JSON.stringify({ url: session.url }), {
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  } catch (error) {
+    console.error('[create-stripe-portal]', error);
+    return new Response(JSON.stringify({ error: String(error) }), {
+      status: 500,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+});

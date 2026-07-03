@@ -4,15 +4,19 @@ import {
   mapWorkoutSetLog,
   mapMeasurement,
   mapCommunityPost,
+  mapCommunityComment,
   mapCommunityMemberProfile,
+  mapScheduledSession,
 } from '../../lib/mappers';
 import {
   SessionLog,
   WorkoutSetLogInput,
   ProgressMeasurement,
   CommunityPost,
+  CommunityComment,
   CommunityMemberProfile,
   NotificationPreferences,
+  ScheduledSession,
 } from '../../types';
 import { assertSupabaseConfigured } from '../../lib/config';
 
@@ -90,7 +94,7 @@ export const userDataService = {
       .insert({
         user_id: log.userId,
         video_id: log.videoId,
-        program_id: log.programId,
+        program_id: log.programId || null,
         completed_at: log.completedAt,
         duration_seconds: log.durationSeconds,
         notes: log.notes,
@@ -114,7 +118,7 @@ export const userDataService = {
       .insert({
         user_id: log.userId,
         video_id: log.videoId,
-        program_id: log.programId,
+        program_id: log.programId || null,
         completed_at: log.completedAt,
         duration_seconds: log.durationSeconds,
         notes: log.notes,
@@ -160,6 +164,101 @@ export const userDataService = {
     return { ...mapSessionLog(sessionRow), workoutSets };
   },
 
+  async getScheduledSessions(
+    userId: string,
+    range?: { from: string; to: string }
+  ): Promise<ScheduledSession[]> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+
+    let query = sb
+      .from('scheduled_sessions')
+      .select('id, user_id, video_id, program_id, scheduled_date, status, created_at, videos(title, type)')
+      .eq('user_id', userId)
+      .neq('status', 'cancelled')
+      .order('scheduled_date', { ascending: true });
+
+    if (range) {
+      query = query.gte('scheduled_date', range.from).lte('scheduled_date', range.to);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    return (data ?? []).map((row) => {
+      const video = Array.isArray(row.videos) ? row.videos[0] : row.videos;
+      return mapScheduledSession({
+        id: row.id,
+        user_id: row.user_id,
+        video_id: row.video_id,
+        program_id: row.program_id,
+        scheduled_date: row.scheduled_date,
+        status: row.status,
+        created_at: row.created_at,
+        video_title: video?.title,
+        video_type: video?.type,
+      });
+    });
+  },
+
+  async scheduleSession(
+    userId: string,
+    input: { videoId: string; programId?: string; scheduledDate: string }
+  ): Promise<ScheduledSession> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+    const { data, error } = await sb
+      .from('scheduled_sessions')
+      .insert({
+        user_id: userId,
+        video_id: input.videoId,
+        program_id: input.programId || null,
+        scheduled_date: input.scheduledDate,
+        status: 'planned',
+      })
+      .select('id, user_id, video_id, program_id, scheduled_date, status, created_at, videos(title, type)')
+      .single();
+
+    if (error) throw error;
+
+    const video = Array.isArray(data.videos) ? data.videos[0] : data.videos;
+    return mapScheduledSession({
+      id: data.id,
+      user_id: data.user_id,
+      video_id: data.video_id,
+      program_id: data.program_id,
+      scheduled_date: data.scheduled_date,
+      status: data.status,
+      created_at: data.created_at,
+      video_title: video?.title,
+      video_type: video?.type,
+    });
+  },
+
+  async deleteScheduledSession(userId: string, scheduledId: string): Promise<void> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+    const { error } = await sb
+      .from('scheduled_sessions')
+      .delete()
+      .eq('id', scheduledId)
+      .eq('user_id', userId);
+
+    if (error) throw error;
+  },
+
+  async completeScheduledSession(userId: string, scheduledId: string): Promise<void> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+    const { error } = await sb
+      .from('scheduled_sessions')
+      .update({ status: 'completed' })
+      .eq('id', scheduledId)
+      .eq('user_id', userId);
+
+    if (error) throw error;
+  },
+
   async getMeasurements(userId: string): Promise<ProgressMeasurement[]> {
     assertSupabaseConfigured();
     const sb = getSupabase()!;
@@ -183,6 +282,7 @@ export const userDataService = {
       .from('progress_measurements')
       .insert({
         user_id: userId,
+        method_id: data.methodId ?? null,
         type: data.type,
         label: data.label,
         value: data.value,
@@ -316,12 +416,87 @@ export const userDataService = {
     }
   },
 
+  async getPostComments(postId: string): Promise<CommunityComment[]> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+    const { data: comments, error } = await sb
+      .from('community_comments')
+      .select('id, post_id, user_id, content, created_at')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+    if (!comments?.length) return [];
+
+    const userIds = [...new Set(comments.map((comment) => comment.user_id))];
+    const { data: profiles } = await sb
+      .from('profiles')
+      .select('id, first_name, last_name, avatar_url, email')
+      .in('id', userIds);
+
+    const profileMap = new Map(profiles?.map((profile) => [profile.id, profile]) ?? []);
+
+    return comments.map((comment) => {
+      const profile = profileMap.get(comment.user_id);
+      const userName = profile?.first_name?.trim()
+        ? profile.first_name.trim()
+        : profile?.email?.split('@')[0] ?? 'Utilisateur';
+
+      return mapCommunityComment({
+        ...comment,
+        user_name: userName,
+        user_avatar_url: profile?.avatar_url,
+      });
+    });
+  },
+
+  async addComment(
+    userId: string,
+    postId: string,
+    content: string
+  ): Promise<CommunityComment> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+    const trimmed = content.trim();
+    if (!trimmed) throw new Error('Comment cannot be empty');
+
+    const { data, error } = await sb
+      .from('community_comments')
+      .insert({
+        user_id: userId,
+        post_id: postId,
+        content: trimmed,
+      })
+      .select('id, post_id, user_id, content, created_at')
+      .single();
+
+    if (error) throw error;
+
+    const { data: profile } = await sb
+      .from('profiles')
+      .select('first_name, last_name, avatar_url, email')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const userName = profile?.first_name?.trim()
+      ? profile.first_name.trim()
+      : profile?.email?.split('@')[0] ?? 'Utilisateur';
+
+    return mapCommunityComment({
+      ...data,
+      user_name: userName,
+      user_avatar_url: profile?.avatar_url,
+    });
+  },
+
   async getNotificationPreferences(userId: string): Promise<NotificationPreferences> {
     const defaults: NotificationPreferences = {
       sessionReminders: true,
       weeklyRecap: true,
-      communityUpdates: false,
+      communityUpdates: true,
       programUpdates: true,
+      methodReminders: true,
+      premiumPrompts: true,
       reminderTime: '18:00',
     };
 
@@ -336,6 +511,8 @@ export const userDataService = {
       weeklyRecap: data.weekly_recap,
       communityUpdates: data.community_updates,
       programUpdates: data.program_updates,
+      methodReminders: data.method_reminders ?? true,
+      premiumPrompts: data.premium_prompts ?? true,
       reminderTime: data.reminder_time,
     };
   },
@@ -349,6 +526,8 @@ export const userDataService = {
       weekly_recap: prefs.weeklyRecap,
       community_updates: prefs.communityUpdates,
       program_updates: prefs.programUpdates,
+      method_reminders: prefs.methodReminders,
+      premium_prompts: prefs.premiumPrompts,
       reminder_time: prefs.reminderTime,
     });
   },

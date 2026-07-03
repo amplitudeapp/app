@@ -1,0 +1,110 @@
+{
+  "Amplitude": {
+    "color": {
+      "dark": {
+        "background": { "value": "#0B0B0B", "type": "color" },
+        "background-soft": { "value": "#111111", "type": "color" },
+        "surface": { "value": "#171717", "type": "color" },
+        "surface-elevated": { "value": "#1F1F1F", "type": "color" },
+        "surface-muted": { "value": "#252525", "type": "color" },
+        "border": { "value": "#333333", "type": "color" },
+        "border-subtle": { "value": "#262626", "type": "color" },
+        "text": { "value": "#FFFFFF", "type": "color" },
+        "text-secondary": { "value": "#A1A1AA", "type": "color" },
+        "text-muted": { "value": "#71717A", "type": "color" },
+        "text-inverse": { "value": "#0B0B0B", "type": "color" },
+        "accent": { "value": "#EEDC9A", "type": "color" },
+        "accent-dark": { "value": "#D4C882", "type": "color" },
+        "accent-subtle": { "value": "rgba(238, 220, 154, 0.14)", "type": "color" },
+        "coral": { "value": "#FF6B4A", "type": "color" },
+        "success": { "value": "#4ADE80", "type": "color" },
+        "error": { "value": "#F87171", "type": "color" },
+        "tab-bar": { "value": "#1A1A1A", "type": "color" }
+      },
+      "light": {
+        "background": { "value": "#F2F2F4", "type": "color" },
+        "surface": { "value": "#FFFFFF", "type": "color" },
+        "surface-muted": { "value": "#E8E8EC", "type": "color" },
+        "text": { "value": "#0A0A0A", "type": "color" },
+        "text-secondary": { "value": "#52525B", "type": "color" },
+        "accent": { "value": "#0A0A0A", "type": "color" }
+      },
+      "media": {
+        "text": { "value": "#FFFFFF", "type": "color" },
+        "pill-bg": { "value": "rgba(255, 255, 255, 0.22)", "type": "color" }
+      }
+    },
+    "spacing": {
+      "xs": { "value": "4", "type": "spacing" },
+      "sm": { "value": "8", "type": "spacing" },
+      "md": { "value": "16", "type": "spacing" },
+      "lg": { "value": "24", "type": "spacing" },
+      "xl": { "value": "32", "type": "spacing" },
+      "xxl": { "value": "48", "type": "spacing" },
+      "xxxl": { "value": "64", "type": "spacing" }
+    },
+    "radius": {
+      "sm": { "value": "12", "type": "borderRadius" },
+      "md": { "value": "20", "type": "borderRadius" },
+      "lg": { "value": "28", "type": "borderRadius" },
+      "xl": { "value": "32", "type": "borderRadius" },
+      "full": { "value": "9999", "type": "borderRadius" }
+    },
+    "fontFamily": {
+      "light": { "value": "Satoshi", "type": "fontFamilies" },
+      "regular": { "value": "Satoshi", "type": "fontFamilies" },
+      "medium": { "value": "Satoshi", "type": "fontFamilies" },
+      "bold": { "value": "Satoshi", "type": "fontFamilies" },
+      "black": { "value": "Satoshi", "type": "fontFamilies" }
+    },
+    "fontSize": {
+      "display": { "value": "34", "type": "fontSizes" },
+      "h1": { "value": "28", "type": "fontSizes" },
+      "h2": { "value": "22", "type": "fontSizes" },
+      "h3": { "value": "18", "type": "fontSizes" },
+      "body": { "value": "16", "type": "fontSizes" },
+      "body-small": { "value": "14", "type": "fontSizes" },
+      "label": { "value": "15", "type": "fontSizes" },
+      "caption": { "value": "11", "type": "fontSizes" }
+    },
+    "lineHeight": {
+      "display": { "value": "40", "type": "lineHeights" },
+      "h1": { "value": "34", "type": "lineHeights" },
+      "h2": { "value": "28", "type": "lineHeights" },
+      "h3": { "value": "24", "type": "lineHeights" },
+      "body": { "value": "24", "type": "lineHeights" },
+      "body-small": { "value": "20", "type": "lineHeights" },
+      "label": { "value": "20", "type": "lineHeights" },
+      "caption": { "value": "14", "type": "lineHeights" }
+    },
+    "component": {
+      "button": {
+        "height-lg": { "value": "56", "type": "sizing" },
+        "height-md": { "value": "48", "type": "sizing" },
+        "padding-x": { "value": "{spacing.xl}", "type": "spacing" },
+        "radius": { "value": "{radius.full}", "type": "borderRadius" }
+      },
+      "program-card": {
+        "height": { "value": "240", "type": "sizing" },
+        "height-compact": { "value": "180", "type": "sizing" },
+        "radius": { "value": "{radius.lg}", "type": "borderRadius" },
+        "play-btn": { "value": "44", "type": "sizing" }
+      },
+      "session-card": {
+        "thumb": { "value": "96", "type": "sizing" },
+        "play-circle": { "value": "40", "type": "sizing" },
+        "radius": { "value": "{radius.lg}", "type": "borderRadius" }
+      },
+      "text-field": {
+        "height": { "value": "52", "type": "sizing" },
+        "height-multiline": { "value": "112", "type": "sizing" },
+        "radius": { "value": "{radius.lg}", "type": "borderRadius" },
+        "border": { "value": "1.5", "type": "borderWidth" }
+      },
+      "screen": {
+        "padding-x": { "value": "{spacing.lg}", "type": "spacing" },
+        "tab-bar-offset": { "value": "120", "type": "spacing" }
+      }
+    }
+  }
+}

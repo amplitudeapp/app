@@ -47,14 +47,7 @@ export function getWeekDayLabels(locale: AppLocale): readonly string[] {
 }
 
 export function getProgramFilters(locale: AppLocale): { key: string; label: string }[] {
-  const filters = translations[locale].programs.filters;
-  return [
-    { key: 'all', label: filters.all },
-    { key: 'split', label: filters.split },
-    { key: 'pancake', label: filters.pancake },
-    { key: 'backbend', label: filters.backbend },
-    { key: 'mobility', label: filters.mobility },
-  ];
+  return [{ key: 'all', label: translations[locale].programs.filters.all }];
 }
 
 export function getProgressPeriods(locale: AppLocale): { key: string; label: string }[] {

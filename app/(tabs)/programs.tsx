@@ -1,87 +1,136 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsive } from '../../src/hooks/useResponsive';
 import { ProgramCard } from '../../src/components/program/ProgramCard';
+import { ActiveProgramSummaryCard } from '../../src/components/home/ActiveProgramCard';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
+import { TabBar } from '../../src/components/ui/TabBar';
 import { Chip } from '../../src/components/ui/Card';
-import { usePrograms } from '../../src/hooks/useContent';
+import { useMethods } from '../../src/hooks/useContent';
+import { useHomeSessionCache } from '../../src/hooks/useHomeSessionCache';
+import { methodToCardProgram } from '../../src/lib/mappers';
+import {
+  filterMethodsByLevel,
+  getMethodLevelFilters,
+} from '../../src/lib/programDisplay';
+import { resolveActiveProgramIds } from '../../src/lib/activePrograms';
 import { useAuth } from '../../src/context/AuthContext';
-import { useSubscription } from '../../src/context/SubscriptionContext';
-import { isProgramLocked } from '../../src/lib/contentAccess';
-import { spacing } from '../../src/theme';
+import { openMethod as navigateToMethod } from '../../src/navigation/methodNavigation';
+import { spacing, typography } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTranslation } from '../../src/context/LocaleContext';
-import { getProgramFilters } from '../../src/i18n';
+type ProgramsScreenTab = 'all' | 'inProgress';
 
 export default function ProgramsScreen() {
   const styles = useThemedStyles(createStyles);
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { locale, t } = useTranslation();
-  const filters = useMemo(() => getProgramFilters(locale), [locale]);
+  const { isTablet } = useResponsive();
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [screenTab, setScreenTab] = useState<ProgramsScreenTab>('all');
   const [activeFilter, setActiveFilter] = useState('all');
+  const { user } = useAuth();
+  const { methods, loading: methodsLoading } = useMethods();
+  const { sessionLogs } = useHomeSessionCache();
+  const activeProgramIds = useMemo(() => resolveActiveProgramIds(user), [user]);
 
-  const { isPremium } = useAuth();
-  const { requirePremium } = useSubscription();
-  const { programs } = usePrograms();
-
-  const openProgram = (programId: string) => {
-    const program = programs.find((p) => p.id === programId);
-    if (program && isProgramLocked(program, isPremium) && !requirePremium('program')) {
-      return;
+  useEffect(() => {
+    if (tab === 'inProgress') {
+      setScreenTab('inProgress');
     }
-    router.push(`/program/${programId}`);
+  }, [tab]);
+
+  const filters = useMemo(
+    () => getMethodLevelFilters(methods, t('programs.filters.all')),
+    [methods, t]
+  );
+
+  const filteredMethods = useMemo(
+    () => filterMethodsByLevel(methods, activeFilter),
+    [methods, activeFilter]
+  );
+
+  const openMethod = (methodId: string) => {
+    void navigateToMethod(methodId);
   };
 
-  const activeLabel = filters.find((f) => f.key === activeFilter)?.label ?? '';
-  const filtered =
-    activeFilter === 'all'
-      ? programs
-      : programs.filter(
-          (p) =>
-            p.title.includes(activeLabel) ||
-            (activeFilter === 'mobility' && p.goal === 'hip-mobility')
-        );
+  const screenTabs = useMemo(
+    () => [
+      { key: 'all' as const, label: t('programs.tabs.all') },
+      { key: 'inProgress' as const, label: t('programs.tabs.inProgress') },
+    ],
+    [t]
+  );
 
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={{
         paddingTop: insets.top + spacing.md,
-        paddingBottom: insets.bottom + 120,
+        paddingBottom: isTablet ? spacing.xl : insets.bottom + 120,
         paddingHorizontal: spacing.lg,
       }}
       showsVerticalScrollIndicator={false}
     >
       <ScreenHeader title={t('programs.title')} large />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filters}
-        contentContainerStyle={styles.filtersContent}
-      >
-        {filters.map((f) => (
-          <Chip
-            key={f.key}
-            label={f.label}
-            active={activeFilter === f.key}
-            onPress={() => setActiveFilter(f.key)}
-          />
-        ))}
-      </ScrollView>
+      <TabBar tabs={screenTabs} active={screenTab} onChange={setScreenTab} />
 
-      {filtered.map((program) => (
-        <ProgramCard
-          key={program.id}
-          program={program}
-          locked={isProgramLocked(program, isPremium)}
-          onPress={() => openProgram(program.id)}
-        />
-      ))}
+      {screenTab === 'inProgress' ? (
+        activeProgramIds.length === 0 ? (
+          <Text style={styles.empty}>{t('programs.emptyInProgress')}</Text>
+        ) : (
+          activeProgramIds.map((programId) => (
+            <ActiveProgramSummaryCard
+              key={programId}
+              programId={programId}
+              methods={methods}
+              sessionLogs={sessionLogs}
+              onPress={() => router.push(`/program/${programId}`)}
+            />
+          ))
+        )
+      ) : (
+        <>
+          {filters.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filters}
+              contentContainerStyle={styles.filtersContent}
+            >
+              {filters.map((filter) => (
+                <Chip
+                  key={filter.key}
+                  label={filter.label}
+                  active={activeFilter === filter.key}
+                  onPress={() => setActiveFilter(filter.key)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+
+          {methodsLoading && filteredMethods.length === 0 ? (
+            <Text style={styles.empty}>{t('common.loading')}</Text>
+          ) : filteredMethods.length === 0 ? (
+            <Text style={styles.empty}>{t('programs.emptyAll')}</Text>
+          ) : (
+            filteredMethods.map((method) => (
+              <ProgramCard
+                key={method.id}
+                program={methodToCardProgram(method)}
+                hideDuration
+                onPress={() => openMethod(method.id)}
+              />
+            ))
+          )}
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -91,5 +140,10 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     container: { flex: 1, backgroundColor: colors.background },
     filters: { marginBottom: spacing.lg },
     filtersContent: { gap: spacing.sm, paddingVertical: spacing.xs },
+    empty: {
+      ...typography.body,
+      color: colors.textSecondary,
+      marginTop: spacing.md,
+    },
   });
 }

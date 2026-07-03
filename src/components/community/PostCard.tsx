@@ -51,7 +51,7 @@ export function PostCard({ post, onLike, onComment, onPressProfile }: PostCardPr
           <View style={styles.nameRow}>
             <Text style={styles.userName}>{post.userName}</Text>
             {post.userSharesStats && (
-              <Ionicons name="stats-chart" size={14} color={colors.accent} />
+              <Ionicons name="stats-chart" size={14} color={colors.accentText} />
             )}
           </View>
           <Text style={styles.time}>{timeAgo}</Text>
@@ -63,7 +63,7 @@ export function PostCard({ post, onLike, onComment, onPressProfile }: PostCardPr
 
       {post.programTitle && (
         <View style={styles.programTag}>
-          <Ionicons name="fitness" size={12} color={colors.accent} />
+          <Ionicons name="fitness" size={12} color={colors.accentText} />
           <Text style={styles.programText}>
             {post.programTitle}
             {post.sessionTitle ? ` · ${post.sessionTitle}` : ''}
@@ -119,7 +119,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     userName: { ...typography.label, color: colors.text },
     time: { ...typography.bodySmall, color: colors.textMuted, fontSize: 12 },
     programTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
-    programText: { fontSize: 12, color: colors.accent, fontFamily: 'Satoshi-Medium' },
+    programText: { fontSize: 12, color: colors.accentText, fontFamily: 'Satoshi-Medium' },
     content: { ...typography.body, color: colors.text, lineHeight: 24 },
     image: {
       width: '100%',

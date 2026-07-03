@@ -1,7 +1,7 @@
 import { isSupabaseConfigured, assertSupabaseConfigured } from '../../lib/config';
 import { isValidUuid } from '../../lib/uuid';
 import { supabaseAuth } from '../supabase/auth';
-import { checkAuthEmail, invalidateAuthEmailCheck, setupInitialPassword } from '../auth/emailAuth';
+import { checkAuthEmail, setupInitialPassword } from '../auth/emailAuth';
 import { deleteAccount as deleteAccountService } from '../auth/deleteAccount';
 import { userDataService } from '../supabase/userData';
 import { isSessionRevokedError } from '../auth/deviceSession';
@@ -67,19 +67,6 @@ export const api = {
       assertSupabaseConfigured();
       const user = await supabaseAuth.login(email, password);
       await cacheUser(user);
-      return { user };
-    },
-
-    async register(data: {
-      email: string;
-      password: string;
-      firstName: string;
-      lastName: string;
-    }): Promise<{ user: User }> {
-      assertSupabaseConfigured();
-      const user = await supabaseAuth.register(data);
-      void cacheUser(user);
-      invalidateAuthEmailCheck(data.email);
       return { user };
     },
 

@@ -53,7 +53,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     codeText: {
       fontFamily: 'Satoshi-Regular',
       fontSize: 14,
-      color: colors.accent,
+      color: colors.accentText,
     },
     hint: { ...typography.bodySmall, color: colors.textMuted },
   });

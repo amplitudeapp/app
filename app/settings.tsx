@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  Platform,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,20 +17,40 @@ import { Button } from '../src/components/ui/Button';
 import { Card } from '../src/components/ui/Card';
 import { ScreenHeader } from '../src/components/ui/ScreenHeader';
 import { TextField } from '../src/components/ui/TextField';
+import { KeyboardDismissAccessory } from '../src/components/ui/KeyboardDismissToolbar';
 import { useAuth } from '../src/context/AuthContext';
 import { api } from '../src/services/api/client';
 import { getAuthErrorMessage } from '../src/lib/authErrors';
-import { healthService } from '../src/services/health';
-import { notificationService } from '../src/services/notifications';
+import { healthService, isExpoGo, hasAppleHealthNativeModule } from '../src/services/health';
+import type { NotificationPreferences } from '../src/types';
 import { spacing, radius, typography} from '../src/theme';
 import { AppColors } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
 import { useThemedStyles } from '../src/hooks/useThemedStyles';
 import { useTheme } from '../src/context/ThemeContext';
 import { useTranslation } from '../src/context/LocaleContext';
+import { notificationService } from '../src/services/notifications';
+import { syncPushTokenRegistration } from '../src/lib/pushToken';
+import {
+  syncPlannedSessionReminders,
+} from '../src/lib/scheduledSessionReminders';
+import { format } from 'date-fns';
+import { ProfileAvatarPicker } from '../src/components/profile/ProfileAvatarPicker';
+import { uploadProfileAvatar } from '../src/lib/profileAvatarUpload';
 import type { AppLocale } from '../src/i18n';
+import type { ExperienceLevel } from '../src/types';
 
 const MIN_PASSWORD_LENGTH = 6;
+
+const DEFAULT_NOTIF_PREFS: NotificationPreferences = {
+  sessionReminders: true,
+  weeklyRecap: true,
+  communityUpdates: true,
+  programUpdates: true,
+  methodReminders: true,
+  premiumPrompts: true,
+  reminderTime: '18:00',
+};
 
 export default function SettingsScreen() {
   const styles = useThemedStyles(createStyles);
@@ -36,7 +58,7 @@ export default function SettingsScreen() {
   const { t, locale, setLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, updateUser, refreshUser } = useAuth();
+  const { user, updateUser, refreshUser, isPremium, logout } = useAuth();
 
   const [firstName, setFirstName] = useState(user?.firstName ?? '');
   const [lastName, setLastName] = useState(user?.lastName ?? '');
@@ -44,11 +66,16 @@ export default function SettingsScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [healthConnected, setHealthConnected] = useState(false);
-  const [notifEnabled, setNotifEnabled] = useState(true);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIF_PREFS);
   const [shareStats, setShareStats] = useState(user?.shareStatsCommunity ?? false);
+  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(
+    user?.experienceLevel ?? 'beginner'
+  );
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -56,24 +83,47 @@ export default function SettingsScreen() {
       setLastName(user.lastName);
       setEmail(user.email);
       setShareStats(user.shareStatsCommunity ?? false);
+      setExperienceLevel(user.experienceLevel ?? 'beginner');
     }
   }, [user]);
 
   useEffect(() => {
-    api.notifications.getPreferences().then((prefs) => {
-      setNotifEnabled(prefs.sessionReminders);
+    api.notifications.getPreferences().then(setNotifPrefs).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    healthService.getConnectionStatus().then((status) => {
+      setHealthConnected(status.appleHealthConnected || status.googleFitConnected);
     }).catch(() => {});
   }, []);
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);
     try {
-      await updateUser({ firstName: firstName.trim(), lastName: lastName.trim() });
+      await updateUser({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        experienceLevel,
+      });
       Alert.alert(t('common.saved'), t('auth.profileUpdated'));
     } catch (e) {
       Alert.alert(t('common.error'), getAuthErrorMessage(e, t));
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleAvatarChange = async (uri: string | null) => {
+    if (!user?.id || !uri || uri.startsWith('http')) return;
+
+    setAvatarUploading(true);
+    try {
+      const avatarUrl = await uploadProfileAvatar(user.id, uri);
+      await updateUser({ avatarUrl });
+    } catch (e) {
+      Alert.alert(t('common.error'), getAuthErrorMessage(e, t));
+    } finally {
+      setAvatarUploading(false);
     }
   };
 
@@ -116,34 +166,142 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleHealthSync = async () => {
+  const handleHealthSync = async (value: boolean) => {
+    if (Platform.OS === 'android') {
+      Alert.alert(t('settings.healthGoogleTitle'), t('onboarding.healthAndroidSoon'));
+      return;
+    }
+
+    if (!value) {
+      await healthService.setSyncEnabled(false);
+      setHealthConnected(false);
+      return;
+    }
+
+    if (Platform.OS === 'ios' && isExpoGo()) {
+      Alert.alert(t('settings.healthUnavailableTitle'), t('settings.healthUnavailableBody'));
+      setHealthConnected(false);
+      return;
+    }
+
+    if (Platform.OS === 'ios' && !hasAppleHealthNativeModule()) {
+      Alert.alert(t('settings.healthNativeMissingTitle'), t('settings.healthNativeMissingBody'));
+      setHealthConnected(false);
+      return;
+    }
+
     const granted = await healthService.requestPermissions();
-    setHealthConnected(granted);
+    if (granted.granted) {
+      setHealthConnected(true);
+      Alert.alert(t('settings.healthConnectedTitle'), t('settings.healthConnectedBody'));
+      return;
+    }
+
+    setHealthConnected(false);
+    if (granted.error === 'NATIVE_MODULE_MISSING') {
+      Alert.alert(t('settings.healthNativeMissingTitle'), t('settings.healthNativeMissingBody'));
+      return;
+    }
+
+    const authFailed =
+      granted.error?.includes('HealthKit authorization') ||
+      granted.error?.includes('HealthKit data is not available') ||
+      granted.error === 'HEALTHKIT_INIT_FAILED' ||
+      granted.error === 'HEALTHKIT_UNAVAILABLE';
+
+    if (authFailed) {
+      Alert.alert(
+        t('settings.healthInitFailedTitle'),
+        t('settings.healthInitFailedBody'),
+        [
+          { text: t('common.close'), style: 'cancel' },
+          { text: t('settings.openAppSettings'), onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(t('settings.healthDeniedTitle'), t('settings.healthDeniedBody'));
   };
 
   const handleShareStatsToggle = async (value: boolean) => {
     setShareStats(value);
     try {
       await updateUser({ shareStatsCommunity: value });
+      if (value) {
+        Alert.alert(t('settings.shareStatsEnabledTitle'), t('settings.shareStatsEnabledBody'));
+      }
     } catch (e) {
       setShareStats(!value);
       Alert.alert(t('common.error'), getAuthErrorMessage(e, t));
     }
   };
 
-  const handleNotifToggle = async (value: boolean) => {
-    setNotifEnabled(value);
-    if (value) await notificationService.requestPermissions();
+  const handleNotifPrefToggle = async (key: keyof NotificationPreferences, value: boolean) => {
+    const previous = notifPrefs;
+    setNotifPrefs({ ...previous, [key]: value });
+    if (value) {
+      const granted = await notificationService.requestPermissions();
+      if (granted) {
+        await syncPushTokenRegistration();
+      }
+    }
     try {
-      const prefs = await api.notifications.getPreferences();
-      await api.notifications.savePreferences({ ...prefs, sessionReminders: value });
+      await api.notifications.savePreferences({ ...previous, [key]: value });
+      if (key === 'sessionReminders' && user?.id) {
+        const upcoming = await api.sessions.getScheduled(user.id, {
+          from: format(new Date(), 'yyyy-MM-dd'),
+        });
+        await syncPlannedSessionReminders(upcoming, {
+          enabled: value,
+          copy: {
+            title: t('calendar.plannedSessionNotifTitle'),
+            bodyFor: (title) => t('calendar.plannedSessionNotifBody', { title }),
+            bodyFallback: t('calendar.plannedSessionNotifBodyFallback'),
+          },
+        });
+      }
     } catch {
-      // ignore if prefs not loaded yet
+      setNotifPrefs(previous);
+      Alert.alert(t('common.error'), t('settings.notifSaveError'));
     }
   };
 
+  const handleDeleteAccount = () => {
+    Alert.alert(t('settings.deleteAccountConfirmTitle'), t('settings.deleteAccountConfirmBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('settings.deleteAccountConfirmButton'),
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert(t('settings.deleteAccountConfirmTitle'), t('settings.deleteAccountHint'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+              text: t('settings.deleteAccountConfirmButton'),
+              style: 'destructive',
+              onPress: async () => {
+                setDeletingAccount(true);
+                try {
+                  await api.auth.deleteAccount();
+                  Alert.alert(t('settings.deleteAccountSuccess'));
+                  await logout();
+                } catch (e) {
+                  Alert.alert(t('common.error'), t('settings.deleteAccountError'));
+                } finally {
+                  setDeletingAccount(false);
+                }
+              },
+            },
+          ]);
+        },
+      },
+    ]);
+  };
+
   return (
-    <ScrollView
+    <>
+      <KeyboardDismissAccessory />
+      <ScrollView
       style={styles.container}
       contentContainerStyle={{
         paddingTop: insets.top + spacing.md,
@@ -160,8 +318,65 @@ export default function SettingsScreen() {
 
       <ScreenHeader title={t('settings.title')} large />
 
+      <Text style={styles.sectionTitle}>{t('settings.healthSection')}</Text>
+      <Card elevated style={styles.section}>
+        <View style={styles.healthHeader}>
+          <View style={styles.healthIcon}>
+            <Ionicons
+              name={Platform.OS === 'ios' ? 'heart' : 'fitness-outline'}
+              size={24}
+              color={colors.accentText}
+            />
+          </View>
+          <View style={styles.healthText}>
+            <Text style={styles.healthTitle}>
+              {Platform.OS === 'ios' ? t('settings.healthAppleTitle') : t('settings.healthGoogleTitle')}
+            </Text>
+            <Text style={styles.healthSub}>
+              {Platform.OS === 'android'
+                ? t('onboarding.healthAndroidSoon')
+                : healthConnected
+                  ? t('settings.healthConnected')
+                  : t('settings.healthSyncSub')}
+            </Text>
+          </View>
+        </View>
+        {Platform.OS === 'ios' ? (
+          <Button
+            title={healthConnected ? t('settings.healthDisconnect') : t('settings.healthConnect')}
+            onPress={() => handleHealthSync(!healthConnected)}
+            variant={healthConnected ? 'secondary' : 'primary'}
+            fullWidth
+          />
+        ) : null}
+      </Card>
+
       <Text style={styles.sectionTitle}>{t('settings.profile')}</Text>
       <Card elevated style={styles.section}>
+        <ProfileAvatarPicker
+          firstName={firstName || user?.firstName}
+          avatarUri={user?.avatarUrl ?? null}
+          onChange={handleAvatarChange}
+          loading={avatarUploading}
+        />
+        <Text style={styles.inlineLabel}>{t('settings.experienceLevel')}</Text>
+        <View style={styles.levelRow}>
+          {(['beginner', 'intermediate', 'expert'] as ExperienceLevel[]).map((level) => (
+            <TouchableOpacity
+              key={level}
+              style={[styles.levelChip, experienceLevel === level && styles.levelChipActive]}
+              onPress={() => setExperienceLevel(level)}
+            >
+              <Text style={[styles.levelChipText, experienceLevel === level && styles.levelChipTextActive]}>
+                {level === 'beginner'
+                  ? t('settings.levelBeginner')
+                  : level === 'intermediate'
+                    ? t('settings.levelIntermediate')
+                    : t('settings.levelExpert')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <TextField
           label={t('auth.firstName')}
           value={firstName}
@@ -242,44 +457,102 @@ export default function SettingsScreen() {
             thumbColor={isDark ? colors.accent : colors.textMuted}
           />
         </View>
-        <View style={[styles.switchRow, styles.switchRowBorder]}>
-          <View style={styles.switchRowText}>
-            <Text style={styles.switchTitle}>{t('settings.healthSync')}</Text>
-            <Text style={styles.switchSub}>{t('settings.healthSyncSub')}</Text>
+        {isPremium ? (
+          <View style={[styles.switchRow, styles.switchRowBorder]}>
+            <View style={styles.switchRowText}>
+              <Text style={styles.switchTitle}>{t('settings.shareStats')}</Text>
+              <Text style={styles.switchSub}>{t('settings.shareStatsSub')}</Text>
+            </View>
+            <Switch
+              value={shareStats}
+              onValueChange={handleShareStatsToggle}
+              trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
+              thumbColor={shareStats ? colors.accent : colors.textMuted}
+            />
           </View>
-          <Switch
-            value={healthConnected}
-            onValueChange={() => handleHealthSync()}
-            trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
-            thumbColor={healthConnected ? colors.accent : colors.textMuted}
-          />
-        </View>
-        <View style={[styles.switchRow, styles.switchRowBorder]}>
-          <View style={styles.switchRowText}>
-            <Text style={styles.switchTitle}>{t('settings.shareStats')}</Text>
-            <Text style={styles.switchSub}>{t('settings.shareStatsSub')}</Text>
-          </View>
-          <Switch
-            value={shareStats}
-            onValueChange={handleShareStatsToggle}
-            trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
-            thumbColor={shareStats ? colors.accent : colors.textMuted}
-          />
-        </View>
+        ) : null}
+      </Card>
+
+      <Text style={styles.sectionTitle}>{t('settings.notificationsSection')}</Text>
+      <Card elevated style={styles.section}>
         <View style={[styles.switchRow, styles.switchRowBorder]}>
           <View style={styles.switchRowText}>
             <Text style={styles.switchTitle}>{t('settings.sessionReminders')}</Text>
             <Text style={styles.switchSub}>{t('settings.sessionRemindersSub')}</Text>
           </View>
           <Switch
-            value={notifEnabled}
-            onValueChange={handleNotifToggle}
+            value={notifPrefs.sessionReminders}
+            onValueChange={(value) => handleNotifPrefToggle('sessionReminders', value)}
             trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
-            thumbColor={notifEnabled ? colors.accent : colors.textMuted}
+            thumbColor={notifPrefs.sessionReminders ? colors.accent : colors.textMuted}
           />
         </View>
+        <View style={[styles.switchRow, styles.switchRowBorder]}>
+          <View style={styles.switchRowText}>
+            <Text style={styles.switchTitle}>{t('settings.communityUpdates')}</Text>
+            <Text style={styles.switchSub}>{t('settings.communityUpdatesSub')}</Text>
+          </View>
+          <Switch
+            value={notifPrefs.communityUpdates}
+            onValueChange={(value) => handleNotifPrefToggle('communityUpdates', value)}
+            trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
+            thumbColor={notifPrefs.communityUpdates ? colors.accent : colors.textMuted}
+          />
+        </View>
+        {isPremium ? (
+          <>
+            <View style={[styles.switchRow, styles.switchRowBorder]}>
+              <View style={styles.switchRowText}>
+                <Text style={styles.switchTitle}>{t('settings.programUpdates')}</Text>
+                <Text style={styles.switchSub}>{t('settings.programUpdatesSub')}</Text>
+              </View>
+              <Switch
+                value={notifPrefs.programUpdates}
+                onValueChange={(value) => handleNotifPrefToggle('programUpdates', value)}
+                trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
+                thumbColor={notifPrefs.programUpdates ? colors.accent : colors.textMuted}
+              />
+            </View>
+            <View style={styles.switchRow}>
+              <View style={styles.switchRowText}>
+                <Text style={styles.switchTitle}>{t('settings.methodReminders')}</Text>
+                <Text style={styles.switchSub}>{t('settings.methodRemindersSub')}</Text>
+              </View>
+              <Switch
+                value={notifPrefs.methodReminders}
+                onValueChange={(value) => handleNotifPrefToggle('methodReminders', value)}
+                trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
+                thumbColor={notifPrefs.methodReminders ? colors.accent : colors.textMuted}
+              />
+            </View>
+          </>
+        ) : null}
+      </Card>
+
+      <Text style={styles.sectionTitle}>{t('settings.accountSection')}</Text>
+      <Card elevated style={styles.section}>
+        <TouchableOpacity
+          style={styles.linkRow}
+          onPress={() => router.push('/privacy-policy')}
+          accessibilityRole="button"
+        >
+          <Ionicons name="document-text-outline" size={22} color={colors.accentText} />
+          <Text style={styles.linkRowText}>{t('settings.privacyPolicy')}</Text>
+          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        </TouchableOpacity>
+        <View style={styles.linkRowDivider} />
+        <Text style={styles.deleteHint}>{t('settings.deleteAccountHint')}</Text>
+        <Button
+          title={t('settings.deleteAccount')}
+          onPress={handleDeleteAccount}
+          loading={deletingAccount}
+          variant="secondary"
+          fullWidth
+          style={styles.deleteButton}
+        />
       </Card>
     </ScrollView>
+    </>
   );
 }
 
@@ -303,10 +576,54 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     marginTop: spacing.sm,
   },
   section: { marginBottom: spacing.md, gap: spacing.xs },
+  healthHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  healthIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    backgroundColor: colors.accentSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  healthText: { flex: 1 },
+  healthTitle: { ...typography.label, color: colors.text, fontFamily: 'Satoshi-Bold' },
+  healthSub: { ...typography.bodySmall, color: colors.textMuted, marginTop: 4 },
   inlineLabel: {
     ...typography.caption,
     color: colors.textMuted,
     marginBottom: spacing.sm,
+    marginTop: spacing.md,
+  },
+  levelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  levelChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  levelChipActive: {
+    borderColor: colors.accentText,
+    backgroundColor: colors.accentSubtle,
+  },
+  levelChipText: {
+    ...typography.label,
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
+  levelChipTextActive: {
+    color: colors.text,
+    fontFamily: 'Satoshi-Bold',
   },
   languageRow: {
     flexDirection: 'row',
@@ -323,7 +640,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   },
   languageBtnActive: {
     backgroundColor: colors.accentSubtle,
-    borderColor: colors.accent,
+    borderColor: colors.accentText,
   },
   languageBtnText: {
     ...typography.label,
@@ -348,5 +665,30 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   switchRowText: { flex: 1, paddingRight: spacing.md },
   switchTitle: { ...typography.label, color: colors.text },
   switchSub: { ...typography.bodySmall, color: colors.textMuted, marginTop: 2 },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  linkRowText: {
+    ...typography.label,
+    color: colors.text,
+    flex: 1,
+  },
+  linkRowDivider: {
+    height: 1,
+    backgroundColor: colors.borderSubtle,
+    marginVertical: spacing.sm,
+  },
+  deleteHint: {
+    ...typography.bodySmall,
+    color: colors.textMuted,
+    marginBottom: spacing.sm,
+    lineHeight: 20,
+  },
+  deleteButton: {
+    borderColor: colors.error,
+  },
   });
 }

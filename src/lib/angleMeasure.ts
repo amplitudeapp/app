@@ -117,6 +117,21 @@ export function getLocalizedAnglePreset(key: string, t: TranslateFn): AnglePrese
   };
 }
 
+export function getPresetKeyForMethodGoal(goal: string): keyof typeof ANGLE_PRESETS {
+  switch (goal) {
+    case 'pancake':
+      return 'pancake';
+    case 'backbend':
+      return 'backbend';
+    case 'hip-mobility':
+      return 'hip';
+    case 'grand-ecart':
+    case 'oversplit':
+    default:
+      return 'split';
+  }
+}
+
 export function getLocalizedProgressExercises(t: TranslateFn): ProgressExercise[] {
   return PROGRESS_EXERCISES.map((exercise) => ({
     ...exercise,

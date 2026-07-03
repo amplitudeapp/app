@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "landing-amplitude-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/valentinleretifchauvin/Documents/Clients/landing-amplitude && npm run dev"],
+      "port": 5173
+    },
+    {
+      "name": "amplitude-app-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web"],
+      "port": 8081
+    },
+    {
+      "name": "amplitude-saas-dev",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/valentinleretifchauvin/amplitude-app/amplitude-saas && npm run dev"],
+      "port": 3000
+    },
+    {
+      "name": "vercel-rewrite-sim",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["/private/tmp/claude-501/-Users-valentinleretifchauvin-amplitude-app/50022efa-ac8e-491e-859f-a26c35df839e/scratchpad/vercel_sim_server.py"],
+      "port": 4321
+    }
+  ]
+}

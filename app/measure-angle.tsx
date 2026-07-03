@@ -41,13 +41,15 @@ export default function MeasureAngleScreen() {
   const preset = useMemo(() => getLocalizedAnglePreset(presetKey, t), [presetKey, t]);
 
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [methodId, setMethodId] = useState<string | null>(null);
   const [angle, setAngle] = useState(0);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const pending = consumePendingAngleMeasure();
-    if (pending?.imageUri) {
+    if (pending?.imageUri && pending.methodId) {
       setImageUri(pending.imageUri);
+      setMethodId(pending.methodId);
       return;
     }
     Alert.alert(t('progress.measureAngle.photoMissing'), t('progress.measureAngle.photoMissingBody'), [
@@ -60,7 +62,7 @@ export default function MeasureAngleScreen() {
   }, []);
 
   async function handleSave() {
-    if (!user || !imageUri) return;
+    if (!user || !imageUri || !methodId) return;
     if (angle < 5) {
       Alert.alert(
         t('progress.measureAngle.badPoints'),
@@ -71,9 +73,9 @@ export default function MeasureAngleScreen() {
 
     setSaving(true);
     try {
-      await saveAngleMeasurement(user.id, presetKey, imageUri, angle);
+      await saveAngleMeasurement(user.id, presetKey, imageUri, angle, methodId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setPendingProgressView(preset.measurementType);
+      setPendingProgressView(methodId);
       router.back();
     } catch (e) {
       if (__DEV__) console.error('[measure-angle] save failed', e);

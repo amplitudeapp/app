@@ -3,10 +3,11 @@ import {
   TouchableOpacity,
   View,
   Text,
-  Image,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { RemoteImage } from '../ui/RemoteImage';
 import { formatDuration } from '../../lib/format';
 import { Video } from '../../types';
 import { Badge } from '../ui/Card';
@@ -22,7 +23,9 @@ interface SessionCardProps {
   onPress: () => void;
   completed?: boolean;
   index?: string | number;
-  locked?: boolean;
+  /** Icône d’action à droite (planification calendrier, etc.) */
+  actionIcon?: 'play' | 'add-circle';
+  busy?: boolean;
 }
 
 export function SessionCard({
@@ -30,11 +33,19 @@ export function SessionCard({
   onPress,
   completed = false,
   index,
-  locked = false,
+  actionIcon = 'play',
+  busy = false,
 }: SessionCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const isSignature = video.type === 'signature';
+  const isMobility = video.type === 'mobility';
+  const badgeLabel = isSignature
+    ? 'Cours signature'
+    : isMobility
+      ? 'Mobilité / Échauffement'
+      : `Training ${index ?? ''}`;
+  const badgeVariant = isSignature || isMobility ? 'accent' : 'default';
 
   return (
     <TouchableOpacity
@@ -46,21 +57,16 @@ export function SessionCard({
           ? `${video.title}, terminé, ${formatDuration(video.durationSeconds)}`
           : `${video.title}, ${formatDuration(video.durationSeconds)}`
       }
-      style={[styles.container, locked && styles.containerLocked]}
+      style={styles.container}
     >
       <View style={styles.thumbnailWrap}>
-        <Image source={{ uri: video.thumbnailUrl }} style={[styles.thumbnail, locked && styles.thumbnailLocked]} />
-        {locked ? (
-          <View style={styles.lockOverlay}>
-            <Ionicons name="lock-closed" size={20} color={colors.white} />
-          </View>
-        ) : null}
+        <RemoteImage uri={video.thumbnailUrl} style={styles.thumbnail} />
       </View>
       <View style={styles.info}>
         <View style={styles.header}>
           <Badge
-            label={isSignature ? 'Cours signature' : `Training ${index ?? ''}`}
-            variant={isSignature ? 'accent' : 'default'}
+            label={badgeLabel}
+            variant={badgeVariant}
           />
         </View>
         <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
@@ -69,17 +75,18 @@ export function SessionCard({
             <Ionicons name="time-outline" size={12} color={colors.textMuted} />
             <Text style={styles.duration}>{formatDuration(video.durationSeconds)}</Text>
           </View>
-          {!isSignature && (
-            <Text style={styles.format}>Silencieux</Text>
-          )}
         </View>
       </View>
-      <View style={[styles.playCircle, completed && styles.playCircleDone, locked && styles.playCircleLocked]}>
-        <Ionicons
-          name={locked ? 'lock-closed' : completed ? 'checkmark' : 'play'}
-          size={locked ? 16 : completed ? 22 : 16}
-          color={colors.textInverse}
-        />
+      <View style={[styles.playCircle, completed && styles.playCircleDone]}>
+        {busy ? (
+          <ActivityIndicator size="small" color={colors.textInverse} />
+        ) : (
+          <Ionicons
+            name={completed ? 'checkmark' : actionIcon}
+            size={completed ? 22 : 16}
+            color={colors.textInverse}
+          />
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -98,9 +105,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       padding: spacing.md,
       ...shadows.sm,
     },
-    containerLocked: {
-      opacity: 0.82,
-    },
     thumbnailWrap: {
       position: 'relative',
     },
@@ -108,16 +112,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       width: 96,
       height: 96,
       borderRadius: radius.md,
-    },
-    thumbnailLocked: {
-      opacity: 0.55,
-    },
-    lockOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: radius.md,
-      backgroundColor: 'rgba(0,0,0,0.35)',
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     info: {
       flex: 1,
@@ -155,25 +149,17 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       fontSize: 11,
       color: colors.textMuted,
     },
-    format: {
-      fontSize: 11,
-      color: colors.textSecondary,
-    },
     playCircle: {
       width: 40,
       height: 40,
       borderRadius: radius.full,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.playButtonBg,
       alignItems: 'center',
       justifyContent: 'center',
       ...shadows.accent,
     },
     playCircleDone: {
       backgroundColor: colors.success,
-      ...shadows.sm,
-    },
-    playCircleLocked: {
-      backgroundColor: colors.textMuted,
       ...shadows.sm,
     },
   });

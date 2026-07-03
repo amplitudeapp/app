@@ -13,6 +13,7 @@ import { AppShadows, shadowsDark, shadowsLight } from '../theme/shadows';
 export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = 'amplitude_theme_mode';
+const EXPLICIT_KEY = 'amplitude_theme_explicit';
 
 type ThemeContextValue = {
   mode: ThemeMode;
@@ -26,10 +27,13 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>('light');
+  const [mode, setModeState] = useState<ThemeMode>('dark');
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((stored) => {
-      if (stored === 'light' || stored === 'dark') {
+    Promise.all([
+      AsyncStorage.getItem(STORAGE_KEY),
+      AsyncStorage.getItem(EXPLICIT_KEY),
+    ]).then(([stored, explicit]) => {
+      if (explicit === 'true' && (stored === 'light' || stored === 'dark')) {
         setModeState(stored);
       }
     });
@@ -37,13 +41,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+    AsyncStorage.multiSet([
+      [STORAGE_KEY, next],
+      [EXPLICIT_KEY, 'true'],
+    ]).catch(() => {});
   }, []);
 
   const toggleMode = useCallback(() => {
     setModeState((prev) => {
       const next = prev === 'light' ? 'dark' : 'light';
-      AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+      AsyncStorage.multiSet([
+        [STORAGE_KEY, next],
+        [EXPLICIT_KEY, 'true'],
+      ]).catch(() => {});
       return next;
     });
   }, []);

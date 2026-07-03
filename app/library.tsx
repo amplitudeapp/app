@@ -6,13 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenHeader } from '../src/components/ui/ScreenHeader';
 import { SessionCard } from '../src/components/session/SessionCard';
 import { useVideos } from '../src/hooks/useContent';
-import { useAuth } from '../src/context/AuthContext';
-import { useSubscription } from '../src/context/SubscriptionContext';
-import { isVideoLocked } from '../src/lib/contentAccess';
 import { spacing, radius, typography} from '../src/theme';
 import { AppColors } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
 
+import { openSession } from '../src/navigation/sessionNavigation';
 import { useThemedStyles } from '../src/hooks/useThemedStyles';
 import { useTheme } from '../src/context/ThemeContext';
 
@@ -21,16 +19,10 @@ export default function LibraryScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isPremium } = useAuth();
-  const { requirePremium } = useSubscription();
   const { videos, loading } = useVideos();
 
   const openVideo = (videoId: string) => {
-    const video = videos.find((v) => v.id === videoId);
-    if (video && isVideoLocked(video, isPremium) && !requirePremium('session')) {
-      return;
-    }
-    router.push(`/session/${videoId}`);
+    openSession(videoId, { returnTo: '/library' });
   };
 
   return (
@@ -51,13 +43,12 @@ export default function LibraryScreen() {
       <ScreenHeader title="Bibliothèque" large />
 
       {loading ? (
-        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
+        <ActivityIndicator color={colors.accentText} style={{ marginTop: spacing.xl }} />
       ) : (
         videos.map((video) => (
           <SessionCard
             key={video.id}
             video={video}
-            locked={isVideoLocked(video, isPremium)}
             onPress={() => openVideo(video.id)}
           />
         ))

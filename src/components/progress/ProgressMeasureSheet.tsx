@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -11,7 +11,6 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Button } from '../ui/Button';
@@ -22,33 +21,35 @@ import type { AppShadows } from '../../theme/shadows';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
 import { useTranslation } from '../../context/LocaleContext';
-import {
-  getLocalizedProgressExercises,
-  getLocalizedAnglePreset,
-  type ProgressExercise,
-} from '../../lib/angleMeasure';
+import { useMethods } from '../../hooks/useContent';
+import { getPresetKeyForMethodGoal } from '../../lib/angleMeasure';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  onPhotoReady: (presetKey: string, imageUri: string) => void;
+  onPhotoReady: (presetKey: string, imageUri: string, methodId: string) => void;
 };
 
 export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const { methods } = useMethods();
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const [selected, setSelected] = useState<ProgressExercise | null>(null);
-  const progressExercises = useMemo(() => getLocalizedProgressExercises(t), [t]);
+  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null);
+
+  const selectedMethod = methods.find((method) => method.id === selectedMethodId);
+  const presetKey = selectedMethod
+    ? getPresetKeyForMethodGoal(selectedMethod.goal)
+    : null;
 
   useEffect(() => {
     if (visible) {
-      setSelected(null);
+      setSelectedMethodId(methods[0]?.id ?? null);
       Animated.parallel([
         Animated.spring(translateY, {
           toValue: 0,
@@ -76,10 +77,10 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
         }),
       ]).start();
     }
-  }, [visible, translateY, backdropOpacity]);
+  }, [visible, translateY, backdropOpacity, methods]);
 
   async function pickImage(source: 'camera' | 'library') {
-    if (!selected) return;
+    if (!presetKey || !selectedMethodId) return;
 
     const perm =
       source === 'camera'
@@ -108,10 +109,8 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
     if (result.canceled || !result.assets[0]?.uri) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onPhotoReady(selected.presetKey, result.assets[0].uri);
+    onPhotoReady(presetKey, result.assets[0].uri, selectedMethodId);
   }
-
-  const preset = selected ? getLocalizedAnglePreset(selected.presetKey, t) : null;
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
@@ -134,33 +133,26 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
           <Text style={styles.title}>{t('progress.measureSheet.title')}</Text>
           <Text style={styles.subtitle}>{t('progress.measureSheet.subtitle')}</Text>
 
-          <Text style={styles.sectionLabel}>{t('progress.measureSheet.exercise')}</Text>
+          <Text style={styles.sectionLabel}>{t('progress.measureSheet.method')}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.exerciseRow}
+            contentContainerStyle={styles.methodRow}
           >
-            {progressExercises.map((exercise) => (
+            {methods.map((method) => (
               <Chip
-                key={exercise.presetKey}
-                label={exercise.label}
-                active={selected?.presetKey === exercise.presetKey}
-                onPress={() => setSelected(exercise)}
+                key={method.id}
+                label={method.title}
+                active={selectedMethodId === method.id}
+                onPress={() => setSelectedMethodId(method.id)}
               />
             ))}
           </ScrollView>
 
-          {preset ? (
-            <View style={styles.guideBox}>
-              <Ionicons name="information-circle-outline" size={18} color={colors.accent} />
-              <Text style={styles.guideText}>{preset.guide}</Text>
-            </View>
-          ) : null}
-
           <Button
             title={t('progress.measureSheet.takePhoto')}
             onPress={() => pickImage('camera')}
-            disabled={!selected}
+            disabled={!selectedMethodId}
             fullWidth
             style={styles.cta}
           />
@@ -168,7 +160,7 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
             title={t('progress.measureSheet.importGallery')}
             variant="secondary"
             onPress={() => pickImage('library')}
-            disabled={!selected}
+            disabled={!selectedMethodId}
             fullWidth
           />
         </Animated.View>
@@ -215,25 +207,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.textMuted,
       marginBottom: spacing.sm,
     },
-    exerciseRow: {
+    methodRow: {
       gap: spacing.md,
       paddingVertical: spacing.xs,
-      paddingBottom: spacing.md,
-    },
-    guideBox: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      alignItems: 'flex-start',
-      backgroundColor: colors.accentSubtle,
-      borderRadius: radius.lg,
-      padding: spacing.md,
-      marginBottom: spacing.lg,
-    },
-    guideText: {
-      flex: 1,
-      ...typography.bodySmall,
-      color: colors.textSecondary,
-      lineHeight: 20,
+      paddingBottom: spacing.lg,
     },
     cta: { marginBottom: spacing.sm },
   });

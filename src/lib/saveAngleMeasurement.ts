@@ -35,7 +35,8 @@ export async function saveAngleMeasurement(
   userId: string,
   presetKey: string,
   imageUri: string,
-  angle: number
+  angle: number,
+  methodId: string
 ): Promise<ProgressMeasurement> {
   const preset = getAnglePreset(presetKey);
   const session = await ensureAuthenticatedSession(userId);
@@ -49,6 +50,7 @@ export async function saveAngleMeasurement(
   }
 
   const payload = {
+    methodId,
     type: preset.measurementType,
     label: preset.label,
     value: Math.round(angle * 10) / 10,

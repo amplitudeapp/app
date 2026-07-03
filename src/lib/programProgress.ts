@@ -22,15 +22,16 @@ export function computeProgramProgress(
   videos: Video[],
   logs: SessionLog[]
 ): ProgramProgressStats {
-  const programLogs = logs.filter((l) => l.programId === program.id);
-  const publishedVideos = videos.filter(
-    (v) => v.programId === program.id && v.status !== 'draft'
+  const programLogs = logs.filter(
+    (l) => l.programId === program.id || videos.some((v) => v.id === l.videoId)
   );
+  const programVideoIds = new Set(videos.map((v) => v.id));
+  const publishedVideos = videos.filter((v) => v.status !== 'draft');
   const totalVideos = publishedVideos.length;
 
   const completedVideoIds = new Set<string>();
   for (const log of programLogs) {
-    if (publishedVideos.some((v) => v.id === log.videoId)) {
+    if (programVideoIds.has(log.videoId)) {
       completedVideoIds.add(log.videoId);
     }
   }

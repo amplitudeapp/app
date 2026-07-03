@@ -63,7 +63,7 @@ export default function SessionLogDetailScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={colors.accent} />
+        <ActivityIndicator size="large" color={colors.accentText} />
       </View>
     );
   }
@@ -129,7 +129,7 @@ export default function SessionLogDetailScreen() {
                   </Text>
                   <View style={styles.checkCell}>
                     {set.completed ? (
-                      <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
+                      <Ionicons name="checkmark-circle" size={20} color={colors.accentText} />
                     ) : (
                       <Ionicons name="ellipse-outline" size={20} color={colors.textMuted} />
                     )}
@@ -176,7 +176,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     typeBadge: {
       ...typography.caption,
-      color: colors.accent,
+      color: colors.accentText,
       fontFamily: 'Satoshi-Bold',
       textTransform: 'uppercase',
       letterSpacing: 0.6,

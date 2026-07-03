@@ -8,6 +8,7 @@ import { AppColors } from '../../theme/colors';
 import type { AppShadows } from '../../theme/shadows';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { useResponsive, SIDEBAR_WIDTH } from '../../hooks/useResponsive';
 import { AnimatedSelect, FlexLiquidIndicator } from './AnimatedSelect';
 
 interface TabRoute {
@@ -18,7 +19,7 @@ interface TabRoute {
 type TabLayout = { x: number; width: number };
 
 /** Onglets masqués (route conservée, ex. réactivation plus tard) */
-const HIDDEN_TAB_NAMES = new Set(['calendar']);
+const HIDDEN_TAB_NAMES = new Set<string>([]);
 
 const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   index: 'home',
@@ -36,6 +37,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { isTablet } = useResponsive();
   const layoutsRef = useRef<Record<string, TabLayout>>({});
   const [activeLayout, setActiveLayout] = useState<TabLayout>({ x: 0, width: 0 });
 
@@ -64,6 +66,54 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
     [focusedKey]
   );
 
+  if (isTablet) {
+    return (
+      <View
+        style={[
+          styles.sidebarWrapper,
+          { paddingTop: insets.top + spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg) },
+        ]}
+      >
+        {visibleRoutes.map((route: TabRoute) => {
+          const { options } = descriptors[route.key];
+          const isFocused = focusedKey === route.key;
+          const iconName = TAB_ICONS[route.name] ?? 'ellipse';
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event.defaultPrevented) {
+              navigation.navigate(route.name);
+            }
+          };
+
+          return (
+            <AnimatedSelect
+              key={route.key}
+              selected={isFocused}
+              selectionHaptic={!isFocused}
+              selectionPop={false}
+              onPress={onPress}
+              style={[styles.sidebarTab, isFocused ? styles.sidebarTabActive : styles.sidebarTabInactive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={options.title}
+            >
+              <Ionicons
+                name={iconName}
+                size={22}
+                color={isFocused ? colors.navActiveContent : colors.textMuted}
+              />
+            </AnimatedSelect>
+          );
+        })}
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
       <View style={styles.bar}>
@@ -71,7 +121,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
           x={activeLayout.x}
           width={activeLayout.width}
           height={TAB_HEIGHT}
-          color={colors.accent}
+          color={colors.navActiveBg}
           radius={radius.full}
           top={TAB_INSET}
         />
@@ -112,7 +162,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
                 <Ionicons
                   name={iconName}
                   size={20}
-                  color={isFocused ? colors.textInverse : colors.textMuted}
+                  color={isFocused ? colors.navActiveContent : colors.textMuted}
                 />
                 {isFocused ? (
                   <Animated.Text
@@ -176,7 +226,31 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       ...typography.label,
       fontFamily: 'Satoshi-Bold',
       fontSize: 14,
-      color: colors.textInverse,
+      color: colors.navActiveContent,
     },
+    sidebarWrapper: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: SIDEBAR_WIDTH,
+      backgroundColor: colors.tabBar,
+      alignItems: 'center',
+      gap: spacing.xs,
+      borderRightWidth: 1,
+      borderRightColor: colors.borderSubtle,
+      ...shadows.lg,
+    },
+    sidebarTab: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sidebarTabActive: {
+      backgroundColor: colors.navActiveBg,
+    },
+    sidebarTabInactive: {},
   });
 }

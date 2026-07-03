@@ -1,14 +1,9 @@
 import { getSupabase } from '../../lib/supabase';
-import { ACCOUNT_ALREADY_EXISTS } from '../../lib/authAccountExists';
 import { PASSWORD_RESET_REDIRECT } from '../../lib/authDeepLink';
-import { mapProfile, mapUserFromAuthSignup } from '../../lib/mappers';
+import { mapProfile } from '../../lib/mappers';
 import { AUTH_REQUEST_TIMEOUT_MS, withTimeout } from '../../lib/asyncTimeout';
 import { User, SubscriptionBilling } from '../../types';
 import { claimDeviceSession, ensureDeviceSession, isSessionRevokedError } from '../auth/deviceSession';
-import {
-  registerAppUserViaEdge,
-  signInAfterRegister,
-} from '../auth/registerAppUser';
 
 async function ensureProfile(
   userId: string,
@@ -73,93 +68,6 @@ export const supabaseAuth = {
     ]);
 
     return user;
-  },
-
-  async register(data: {
-    email: string;
-    password: string;
-    firstName: string;
-    lastName: string;
-  }): Promise<User> {
-    const sb = getSupabase();
-    if (!sb) throw new Error('Supabase non configuré');
-
-    const normalizedEmail = data.email.trim().toLowerCase();
-    let authUserId: string | null = null;
-
-    try {
-      const createdViaEdge = await registerAppUserViaEdge(sb, data);
-      if (createdViaEdge) {
-        const { data: signInData, error: signInError } = await signInAfterRegister(
-          sb,
-          normalizedEmail,
-          data.password
-        );
-        if (signInError) throw signInError;
-        if (!signInData.user) throw new Error('Inscription échouée');
-        authUserId = signInData.user.id;
-      }
-    } catch (edgeError) {
-      if ((edgeError as Error).message === ACCOUNT_ALREADY_EXISTS) throw edgeError;
-      if (__DEV__) console.warn('[auth] register-app-user skipped:', edgeError);
-    }
-
-    if (!authUserId) {
-      const { data: authData, error } = await withTimeout(
-        sb.auth.signUp({
-          email: normalizedEmail,
-          password: data.password,
-          options: {
-            data: {
-              first_name: data.firstName,
-              last_name: data.lastName,
-            },
-          },
-        }),
-        AUTH_REQUEST_TIMEOUT_MS
-      );
-
-      if (error) {
-        const msg = error.message?.toLowerCase() ?? '';
-        const code = (error as { code?: string }).code?.toLowerCase() ?? '';
-        if (
-          code === 'user_already_exists' ||
-          msg.includes('already registered') ||
-          msg.includes('invalid login credentials')
-        ) {
-          throw new Error(ACCOUNT_ALREADY_EXISTS);
-        }
-        throw error;
-      }
-
-      if (!authData.user) throw new Error('Inscription échouée');
-
-      if (!authData.session) {
-        const identities = authData.user.identities ?? [];
-        if (identities.length === 0) {
-          throw new Error(ACCOUNT_ALREADY_EXISTS);
-        }
-        throw new Error('EMAIL_CONFIRMATION_REQUIRED');
-      }
-
-      authUserId = authData.user.id;
-    }
-
-    void sb
-      .from('profiles')
-      .update({ password_set_at: new Date().toISOString() })
-      .eq('id', authUserId)
-      .then(({ error: passwordSetError }) => {
-        if (passwordSetError && __DEV__) {
-          console.warn('[auth] password_set_at update skipped:', passwordSetError.message);
-        }
-      });
-
-    void claimDeviceSession().catch((deviceError) => {
-      if (__DEV__) console.warn('[auth] claimDeviceSession skipped:', deviceError);
-    });
-
-    return mapUserFromAuthSignup(authUserId, normalizedEmail, data.firstName, data.lastName);
   },
 
   async logout(): Promise<void> {

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsive } from '../../src/hooks/useResponsive';
 import {
   format,
   startOfMonth,
@@ -53,6 +54,7 @@ export default function CalendarScreen() {
   const { t, locale, dateLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isTablet } = useResponsive();
   const { user } = useAuth();
   const weekDayLabels = useMemo(() => getWeekDayLabels(locale), [locale]);
 
@@ -158,7 +160,7 @@ export default function CalendarScreen() {
       style={styles.container}
       contentContainerStyle={{
         paddingTop: insets.top + spacing.md,
-        paddingBottom: insets.bottom + 120,
+        paddingBottom: isTablet ? spacing.xl : insets.bottom + 120,
         paddingHorizontal: spacing.lg,
       }}
       showsVerticalScrollIndicator={false}
@@ -265,7 +267,7 @@ export default function CalendarScreen() {
               <Text style={styles.sessionText}>{item.videoTitle}</Text>
               <Text style={styles.sessionMeta}>{t('calendar.planned')}</Text>
             </View>
-            <Ionicons name="play-circle" size={22} color={colors.accent} />
+            <Ionicons name="play-circle" size={22} color={colors.accentText} />
           </TouchableOpacity>
         ))}
 
@@ -392,7 +394,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     dayToday: {
       borderWidth: 2,
-      borderColor: colors.accent,
+      borderColor: colors.accentText,
     },
     dayText: {
       ...typography.label,
@@ -475,7 +477,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       alignItems: 'center',
       ...shadows.sm,
     },
-    statValue: { ...typography.h2, color: colors.accent, fontFamily: 'Satoshi-Bold' },
+    statValue: { ...typography.h2, color: colors.accentText, fontFamily: 'Satoshi-Bold' },
     statLabel: {
       ...typography.bodySmall,
       color: colors.textMuted,

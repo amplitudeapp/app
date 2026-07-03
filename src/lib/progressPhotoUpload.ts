@@ -4,6 +4,7 @@ import type { ProgressMeasurement } from '../types';
 
 const BUCKET = 'progress-photos';
 const SIGNED_URL_TTL_SEC = 60 * 60;
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
 export async function uploadProgressPhoto(userId: string, localUri: string): Promise<string> {
   assertSupabaseConfigured();
@@ -38,11 +39,23 @@ export async function resolveProgressPhotoUrl(stored: string | undefined): Promi
 
   assertSupabaseConfigured();
   const sb = getSupabase()!;
+
+  const cached = signedUrlCache.get(stored);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+
   const { data, error } = await sb.storage
     .from(BUCKET)
     .createSignedUrl(stored, SIGNED_URL_TTL_SEC);
 
   if (error || !data?.signedUrl) return null;
+
+  signedUrlCache.set(stored, {
+    url: data.signedUrl,
+    expiresAt: Date.now() + (SIGNED_URL_TTL_SEC - 5 * 60) * 1000,
+  });
+
   return data.signedUrl;
 }
 

@@ -86,7 +86,7 @@ export function WeekCompleteSheet({ visible, firstName, onClose }: WeekCompleteS
         >
           <View style={styles.handle} />
           <View style={styles.iconWrap}>
-            <Ionicons name="trophy" size={36} color={colors.accent} />
+            <Ionicons name="trophy" size={36} color={colors.accentText} />
           </View>
           <Text style={styles.title}>
             {t('home.weekCompleteTitle', { name: firstName ? `, ${firstName}` : '' })}

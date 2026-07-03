@@ -75,11 +75,11 @@ export function RingProgress({ progress, size = 64, stroke = 6 }: RingProgressPr
           height: size,
           borderRadius: size / 2,
           borderWidth: stroke,
-          borderColor: colors.accent,
-          borderTopColor: clamped > 0.25 ? colors.accent : 'transparent',
-          borderRightColor: clamped > 0.5 ? colors.accent : 'transparent',
-          borderBottomColor: clamped > 0.75 ? colors.accent : 'transparent',
-          borderLeftColor: clamped > 0 ? colors.accent : 'transparent',
+          borderColor: colors.accentText,
+          borderTopColor: clamped > 0.25 ? colors.accentText : 'transparent',
+          borderRightColor: clamped > 0.5 ? colors.accentText : 'transparent',
+          borderBottomColor: clamped > 0.75 ? colors.accentText : 'transparent',
+          borderLeftColor: clamped > 0 ? colors.accentText : 'transparent',
           position: 'absolute',
           transform: [{ rotate: '-90deg' }],
         }}
@@ -116,7 +116,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       backgroundColor: colors.textMuted,
     },
     fillAccent: {
-      backgroundColor: colors.accent,
+      backgroundColor: colors.accentText,
     },
     ringText: {
       ...typography.label,

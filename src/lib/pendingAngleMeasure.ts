@@ -1,13 +1,13 @@
 import type { ProgressMeasurement } from '../types';
 
 /** Passage photo → écran mesure (évite 2 Modals empilées) */
-let pending: { presetKey: string; imageUri: string } | null = null;
+let pending: { presetKey: string; imageUri: string; methodId: string } | null = null;
 
 /** Retour Progrès après enregistrement réussi */
-let pendingView: { tab: 'stats'; type: ProgressMeasurement['type'] } | null = null;
+let pendingView: { tab: 'stats'; methodId: string } | null = null;
 
-export function setPendingAngleMeasure(presetKey: string, imageUri: string) {
-  pending = { presetKey, imageUri };
+export function setPendingAngleMeasure(presetKey: string, imageUri: string, methodId: string) {
+  pending = { presetKey, imageUri, methodId };
 }
 
 export function consumePendingAngleMeasure() {
@@ -20,8 +20,8 @@ export function clearPendingAngleMeasure() {
   pending = null;
 }
 
-export function setPendingProgressView(type: ProgressMeasurement['type']) {
-  pendingView = { tab: 'stats', type };
+export function setPendingProgressView(methodId: string) {
+  pendingView = { tab: 'stats', methodId };
 }
 
 export function consumePendingProgressView() {

@@ -11,6 +11,7 @@ export type SetDraft = {
 export type ExerciseDraft = {
   exerciseId: string;
   name: string;
+  description?: string;
   muscleGroups?: string;
   sets: SetDraft[];
 };
@@ -19,6 +20,7 @@ export function buildExerciseDrafts(exercises: VideoExercise[]): ExerciseDraft[]
   return exercises.map((exercise) => ({
     exerciseId: exercise.id,
     name: exercise.name,
+    description: exercise.description,
     muscleGroups: exercise.muscleGroups,
     sets: Array.from({ length: exercise.targetSets }, (_, index) => ({
       setNumber: index + 1,

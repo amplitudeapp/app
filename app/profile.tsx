@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../src/components/ui/Button';
+import { RemoteImage } from '../src/components/ui/RemoteImage';
 import { useAuth } from '../src/context/AuthContext';
 import { spacing, radius, typography} from '../src/theme';
 import { AppColors } from '../src/theme/colors';
@@ -11,6 +12,7 @@ import type { AppShadows } from '../src/theme/shadows';
 import { useThemedStyles } from '../src/hooks/useThemedStyles';
 import { useTheme } from '../src/context/ThemeContext';
 import { useTranslation } from '../src/context/LocaleContext';
+import { getSubscriptionOfferLabel } from '../src/lib/subscriptionDisplay';
 
 export default function ProfileScreen() {
   const styles = useThemedStyles(createStyles);
@@ -18,17 +20,17 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, logout, isPremium } = useAuth();
+  const { user, logout } = useAuth();
+  const subscriptionLabel = user
+    ? getSubscriptionOfferLabel(user, t('common.premium'))
+    : t('common.premium');
 
   const handleLogout = async () => {
     await logout();
-    router.replace('/(auth)/welcome');
   };
 
   const menuItems = [
-    { icon: 'card-outline' as const, label: t('profile.subscription'), route: '/subscription' },
-    { icon: 'play-circle-outline' as const, label: t('profile.library'), route: '/library' },
-    { icon: 'settings-outline' as const, label: t('profile.settings'), route: '/settings' },
+    { icon: 'settings-outline' as const, label: t('profile.settings'), route: '/settings' as const },
   ];
 
   return (
@@ -48,30 +50,28 @@ export default function ProfileScreen() {
 
       <View style={styles.profileHeader}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{user?.firstName?.charAt(0) ?? 'A'}</Text>
+          {user?.avatarUrl ? (
+            <RemoteImage uri={user.avatarUrl} style={styles.avatarImage} />
+          ) : (
+            <Text style={styles.avatarText}>{user?.firstName?.charAt(0) ?? 'A'}</Text>
+          )}
         </View>
         <Text style={styles.name}>{user?.firstName} {user?.lastName}</Text>
         <Text style={styles.email}>{user?.email}</Text>
-        {isPremium ? (
-          <View style={styles.premiumBadge}>
-            <Ionicons name="star" size={14} color={colors.textInverse} />
-            <Text style={styles.premiumText}>{t('common.premium')}</Text>
-          </View>
-        ) : (
-          <TouchableOpacity style={styles.upgradeBadge} onPress={() => router.push('/subscription')}>
-            <Text style={styles.upgradeText}>{t('profile.upgradePremium')}</Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.premiumBadge}>
+          <Ionicons name="star" size={14} color={colors.textInverse} />
+          <Text style={styles.premiumText}>{subscriptionLabel}</Text>
+        </View>
       </View>
 
       {menuItems.map((item) => (
         <TouchableOpacity
           key={item.route}
           style={styles.menuItem}
-          onPress={() => router.push(item.route as '/subscription')}
+          onPress={() => router.push(item.route)}
         >
           <View style={styles.menuIcon}>
-            <Ionicons name={item.icon} size={20} color={colors.accent} />
+            <Ionicons name={item.icon} size={20} color={colors.settingsIconColor} />
           </View>
           <Text style={styles.menuLabel}>{item.label}</Text>
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
@@ -105,7 +105,13 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
+    overflow: 'hidden',
     ...shadows.accent,
+  },
+  avatarImage: {
+    width: 88,
+    height: 88,
+    borderRadius: radius.full,
   },
   avatarText: { ...typography.h1, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
   name: { ...typography.h2, color: colors.text },
@@ -121,15 +127,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     marginTop: spacing.md,
   },
   premiumText: { ...typography.caption, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
-  upgradeBadge: {
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.accent,
-  },
-  upgradeText: { ...typography.label, color: colors.accent },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -143,7 +140,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     width: 40,
     height: 40,
     borderRadius: radius.full,
-    backgroundColor: colors.accentSubtle,
+    backgroundColor: colors.settingsIconBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,

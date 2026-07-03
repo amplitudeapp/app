@@ -1,50 +1,73 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
-  ImageBackground,
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { RemoteImage } from '../../src/components/ui/RemoteImage';
 import { SessionCard } from '../../src/components/session/SessionCard';
-import { Button } from '../../src/components/ui/Button';
 import { Badge } from '../../src/components/ui/Card';
+import { Button } from '../../src/components/ui/Button';
 import { formatDuration } from '../../src/lib/format';
+import { getProgramSubtitleLabel } from '../../src/lib/programDisplay';
 import { useAuth } from '../../src/context/AuthContext';
-import { useSubscription } from '../../src/context/SubscriptionContext';
 import { useProgram } from '../../src/hooks/useContent';
 import {
-  getProgramComplementaryVideos,
-  getProgramSignatureVideos,
+  getOrderedProgramSessionSections,
+  getProgramSessionVideos,
 } from '../../src/lib/programSessions';
-import { canAccessProgram, isVideoLocked } from '../../src/lib/contentAccess';
-import { spacing, radius, typography} from '../../src/theme';
+import { isProgramComplete, restartProgramActivity } from '../../src/lib/activePrograms';
+import { filterLogsForProgram } from '../../src/lib/programRestart';
+import { spacing, radius, typography } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTheme } from '../../src/context/ThemeContext';
+import { useTranslation } from '../../src/context/LocaleContext';
+import { openSession as navigateToSession } from '../../src/navigation/sessionNavigation';
+import { api } from '../../src/services/api/client';
+import { SessionLog } from '../../src/types';
+
+const HERO_HEIGHT = 360;
+const SHEET_OVERLAP = 32;
 
 export default function ProgramDetailScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { updateUser, user, isPremium } = useAuth();
-  const { requirePremium } = useSubscription();
+  const { user, updateUser } = useAuth();
   const { program, videos, loading } = useProgram(id ?? '');
+  const [runLogs, setRunLogs] = useState<SessionLog[]>([]);
+  const [restarting, setRestarting] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user?.id || !id) {
+        setRunLogs([]);
+        return;
+      }
+      api.sessions
+        .getLogs(user.id)
+        .then((logs) => filterLogsForProgram(id, logs))
+        .then(setRunLogs)
+        .catch(() => setRunLogs([]));
+    }, [user?.id, id])
+  );
 
   if (loading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color={colors.accent} />
+        <ActivityIndicator size="large" color={colors.accentText} />
       </View>
     );
   }
@@ -57,174 +80,286 @@ export default function ProgramDetailScreen() {
     );
   }
 
-  const signatureVideos = getProgramSignatureVideos(program, videos);
-  const complementaries = getProgramComplementaryVideos(program, videos);
-  const isActive = user?.currentProgramId === program.id;
-  const needsPremium = !canAccessProgram(program, isPremium);
+  const sessionSections = getOrderedProgramSessionSections(program, videos);
+  const subtitleLabel = getProgramSubtitleLabel(program.subtitle);
+  const programSessionVideos = getProgramSessionVideos(program, videos);
+  const programComplete = isProgramComplete(program, videos, runLogs);
+  const completedVideoIds = new Set(
+    runLogs
+      .filter((log) => log.programId === program.id || programSessionVideos.some((v) => v.id === log.videoId))
+      .map((log) => log.videoId)
+  );
 
-  const handleStart = async () => {
-    if (needsPremium && !requirePremium('program')) return;
-    await updateUser({ currentProgramId: program.id });
-    router.back();
-  };
-
-  const openSession = (videoId: string) => {
+  const startSession = (videoId: string) => {
     const video = videos.find((v) => v.id === videoId);
     if (!video) return;
-    if (isVideoLocked(video, isPremium) && !requirePremium('program')) return;
-    router.push(`/session/${videoId}`);
+    navigateToSession(videoId, { returnTo: `/program/${program.id}` });
+  };
+
+  const handleRestartProgram = async () => {
+    if (!user || restarting) return;
+    setRestarting(true);
+    try {
+      await restartProgramActivity(user, program.id, updateUser);
+      setRunLogs([]);
+    } finally {
+      setRestarting(false);
+    }
   };
 
   return (
-    <ScrollView style={styles.container} bounces={false}>
-      <ImageBackground source={{ uri: program.coverImageUrl }} style={styles.hero}>
-        <LinearGradient colors={['transparent', colors.gradientFade]} style={StyleSheet.absoluteFill} />
-        <TouchableOpacity style={[styles.back, { top: insets.top + spacing.sm }]} onPress={() => router.back()}>
-          <View style={styles.backCircle}>
-            <Ionicons name="arrow-back" size={22} color={colors.text} />
-          </View>
-        </TouchableOpacity>
-      </ImageBackground>
-
-      <View style={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}>
-        <View style={styles.badgeRow}>
-          <Badge label={`${program.durationWeeks} semaines`} variant="accent" />
-          {program.isPremium && !isPremium && (
-            <Badge label="Premium" variant="coral" />
-          )}
-        </View>
-        <Text style={styles.title}>{program.title}</Text>
-        <Text style={styles.tagline}>{program.tagline}</Text>
-        <Text style={styles.description}>{program.description}</Text>
-
-        <View style={styles.structure}>
-          <View style={styles.structureItem}>
-            <View style={styles.structureIcon}>
-              <Ionicons name="videocam" size={18} color={colors.textInverse} />
-            </View>
-            <View>
-              <Text style={styles.structureLabel}>
-                {signatureVideos.length > 1
-                  ? `${signatureVideos.length} Cours guidés`
-                  : '1 Cours signature'}
-              </Text>
-              <Text style={styles.structureMeta}>
-                {signatureVideos[0]
-                  ? formatDuration(signatureVideos[0].durationSeconds)
-                  : '25 min'}{' '}
-                · Guidé
-              </Text>
-            </View>
-          </View>
-          <View style={styles.structureItem}>
-            <View style={styles.structureIcon}>
-              <Ionicons name="timer-outline" size={18} color={colors.textInverse} />
-            </View>
-            <View>
-              <Text style={styles.structureLabel}>
-                {complementaries.length > 0
-                  ? `${complementaries.length} Training${complementaries.length > 1 ? 's' : ''} silencieux`
-                  : 'Trainings silencieux'}
-              </Text>
-              <Text style={styles.structureMeta}>10–20 min · Timer & séries</Text>
-            </View>
-          </View>
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + spacing.lg },
+        ]}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.heroWrap}>
+          <RemoteImage uri={program.coverImageUrl} style={styles.hero} />
+          <TouchableOpacity
+            style={[styles.back, { top: insets.top + spacing.sm }]}
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel={t('programs.backLabel')}
+          >
+            <Ionicons name="chevron-back" size={18} color={colors.text} style={styles.backIcon} />
+            <Text style={styles.backLabel}>{t('programs.backLabel')}</Text>
+          </TouchableOpacity>
         </View>
 
-        <Text style={styles.sectionTitle}>Semaine 1</Text>
-        {signatureVideos.map((video) => (
-          <SessionCard
-            key={video.id}
-            video={video}
-            locked={isVideoLocked(video, isPremium)}
-            onPress={() => openSession(video.id)}
-          />
-        ))}
-        {complementaries.map((video, i) => (
-          <SessionCard
-            key={video.id}
-            video={video}
-            index={String.fromCharCode(65 + i)}
-            locked={isVideoLocked(video, isPremium)}
-            onPress={() => openSession(video.id)}
-          />
-        ))}
-
-        {!isActive ? (
-          <Button
-            title={needsPremium ? 'Débloquer avec Premium' : 'Démarrer cette méthode'}
-            onPress={handleStart}
-            fullWidth
-            style={styles.cta}
-          />
-        ) : (
-          <View style={styles.activeBadge}>
-            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-            <Text style={styles.activeText}>Programme en cours</Text>
+        <View style={styles.sheet}>
+          <View style={styles.sheetHeader}>
+            <View style={styles.badgeRow}>
+              {subtitleLabel ? (
+                <Badge label={subtitleLabel} variant="default" />
+              ) : null}
+            </View>
+            <Text style={styles.title}>{program.title}</Text>
           </View>
-        )}
-      </View>
-    </ScrollView>
+
+          {program.description?.trim() ? (
+            <Text style={styles.description}>{program.description}</Text>
+          ) : null}
+
+          {sessionSections.length > 0 ? (
+          <View style={styles.structure}>
+            {sessionSections.map((section) => (
+              <View key={section.type} style={styles.structureItem}>
+                <View style={styles.structureIcon}>
+                  <Ionicons
+                    name={
+                      section.type === 'signature'
+                        ? 'videocam'
+                        : section.type === 'mobility'
+                          ? 'body-outline'
+                          : 'timer-outline'
+                    }
+                    size={18}
+                    color={colors.textInverse}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.structureLabel}>
+                    {section.type === 'signature'
+                      ? section.videos.length > 1
+                        ? t('programs.structureGuidedMany', { count: section.videos.length })
+                        : t('programs.structureGuidedOne')
+                      : section.type === 'mobility'
+                        ? section.videos.length > 1
+                          ? t('programs.structureMobilityMany', { count: section.videos.length })
+                          : t('programs.structureMobilityOne')
+                        : section.videos.length > 1
+                          ? t('programs.structureComplementaryMany', { count: section.videos.length })
+                          : t('programs.structureComplementaryOne')}
+                  </Text>
+                  <Text style={styles.structureMeta}>
+                    {section.type === 'complementary'
+                      ? t('programs.structureComplementaryMeta')
+                      : section.type === 'signature'
+                        ? t('programs.structureGuidedMeta', {
+                            duration: formatDuration(section.videos[0].durationSeconds),
+                          })
+                        : t('programs.structureMobilityMeta', {
+                            duration: formatDuration(section.videos[0].durationSeconds),
+                          })}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          ) : null}
+
+          {programComplete ? (
+            <View style={styles.completeBanner}>
+              <View style={styles.completeBannerText}>
+                <Ionicons name="trophy-outline" size={22} color={colors.accentText} />
+                <Text style={styles.completeBannerTitle}>{t('programs.programComplete')}</Text>
+              </View>
+              <Button
+                title={t('programs.redoProgram')}
+                onPress={handleRestartProgram}
+                loading={restarting}
+                variant="secondary"
+                fullWidth
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.sessionsList}>
+            {sessionSections.map((section) =>
+              section.videos.map((video, index) => (
+                <SessionCard
+                  key={video.id}
+                  video={video}
+                  completed={completedVideoIds.has(video.id)}
+                  index={
+                    section.type === 'complementary'
+                      ? String.fromCharCode(65 + index)
+                      : undefined
+                  }
+                  onPress={() => startSession(video.id)}
+                />
+              ))
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 function createStyles(colors: AppColors, shadows: AppShadows) {
   return StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  loading: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  hero: { height: 300 },
-  back: { position: 'absolute', left: spacing.lg },
-  backCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.full,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  content: { paddingHorizontal: spacing.lg, marginTop: -spacing.xl },
-  badgeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  title: { ...typography.display, color: colors.text, fontSize: 30, marginTop: spacing.sm },
-  tagline: { ...typography.body, color: colors.accent, marginTop: spacing.xs },
-  description: { ...typography.body, color: colors.textSecondary, marginTop: spacing.md, lineHeight: 24 },
-  structure: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.sm,
-  },
-  structureItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  structureIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  structureLabel: { ...typography.label, color: colors.text },
-  structureMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 2 },
-  sectionTitle: { ...typography.h2, color: colors.text, marginTop: spacing.lg, marginBottom: spacing.md },
-  cta: { marginTop: spacing.lg },
-  activeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-    padding: spacing.md,
-    backgroundColor: colors.successMuted,
-    borderRadius: radius.lg,
-  },
-  activeText: { color: colors.success, fontFamily: 'Satoshi-Bold' },
-  error: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  errorText: { color: colors.textSecondary },
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      backgroundColor: colors.background,
+    },
+    loading: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroWrap: {
+      height: HERO_HEIGHT,
+      backgroundColor: colors.surfaceMuted,
+    },
+    hero: {
+      width: '100%',
+      height: '100%',
+    },
+    back: {
+      position: 'absolute',
+      left: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: spacing.xs,
+      paddingRight: spacing.md,
+      paddingLeft: spacing.xs,
+      borderRadius: radius.full,
+      backgroundColor: colors.mediaBackButtonBg,
+    },
+    backIcon: {
+      marginTop: 1,
+    },
+    backLabel: {
+      ...typography.label,
+      color: colors.text,
+      fontSize: 16,
+      lineHeight: 20,
+    },
+    sheet: {
+      marginTop: -SHEET_OVERLAP,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      backgroundColor: colors.background,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+    },
+    sheetHeader: {
+      gap: spacing.sm,
+    },
+    badgeRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    title: {
+      ...typography.h2,
+      color: colors.text,
+    },
+    description: {
+      ...typography.body,
+      color: colors.textSecondary,
+      marginTop: spacing.md,
+      lineHeight: 24,
+    },
+    structure: {
+      marginTop: spacing.lg,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      gap: spacing.md,
+      ...shadows.sm,
+    },
+    structureItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    structureIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: radius.full,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    structureLabel: { ...typography.label, color: colors.text },
+    structureMeta: {
+      ...typography.bodySmall,
+      color: colors.textMuted,
+      marginTop: 2,
+    },
+    sessionsList: {
+      marginTop: spacing.lg,
+    },
+    completeBanner: {
+      marginTop: spacing.lg,
+      padding: spacing.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      gap: spacing.md,
+    },
+    completeBannerText: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    completeBannerTitle: {
+      ...typography.label,
+      color: colors.text,
+      flex: 1,
+    },
+    error: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    errorText: { color: colors.textSecondary },
   });
 }

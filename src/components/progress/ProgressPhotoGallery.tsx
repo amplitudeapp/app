@@ -208,7 +208,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     cardAngle: {
       ...typography.label,
-      color: colors.accent,
+      color: colors.accentText,
       fontFamily: 'Satoshi-Bold',
     },
     cardDate: {

@@ -3,15 +3,11 @@ import { Alert, AppState, AppStateStatus } from 'react-native';
 import { User } from '../types';
 import { api } from '../services/api/client';
 import { getSupabase } from '../lib/supabase';
-import { subscriptionService } from '../services/subscription';
-import { isPremiumActive, PREMIUM_PLAN } from '../constants/subscription';
+import { isPremiumActive } from '../constants/subscription';
 import { isSessionRevokedError } from '../services/auth/deviceSession';
 import { prefetchContent } from '../lib/contentStore';
 import { clearHomeSessionCache, prefetchHomeSessionCache } from '../lib/homeSessionCache';
-import { clearPaymentAwaitingActivation } from '../lib/paymentReturn';
-import { applyPremiumActivation, isUserPremium } from '../lib/subscriptionPremium';
 import { resetToAuthWelcome } from '../navigation/authNavigation';
-import { activateStripePurchase } from '../services/subscription/stripeManage';
 import { useTranslation } from './LocaleContext';
 
 interface AuthContextValue {
@@ -20,16 +16,9 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isPremium: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (data: {
-    email: string;
-    password: string;
-    firstName: string;
-    lastName: string;
-  }) => Promise<User>;
   logout: () => Promise<void>;
   updateUser: (updates: Partial<User>) => Promise<void>;
   refreshUser: () => Promise<void>;
-  refreshSubscription: (sessionId?: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -60,7 +49,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const stored = await api.auth.getStoredUser();
       setUser(stored);
       if (stored) {
-        void subscriptionService.initialize(stored.id);
         void prefetchContent(stored.activeProgramIds, stored.currentProgramId).then(() =>
           prefetchHomeSessionCache(stored.id)
         );
@@ -107,67 +95,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser, handleSessionRevoked]);
 
-  const refreshSubscription = useCallback(async (sessionId?: string): Promise<boolean> => {
-    try {
-      const result = await activateStripePurchase(sessionId);
-      const stored = await api.auth.getStoredUser();
-      let resolved = stored;
-
-      if (stored && result.active && !isUserPremium(stored)) {
-        resolved = applyPremiumActivation(stored, result.plan);
-      }
-
-      if (resolved) {
-        setUser(resolved);
-        if (isUserPremium(resolved)) {
-          await clearPaymentAwaitingActivation();
-          void subscriptionService.initialize(resolved.id);
-          void prefetchContent(resolved.activeProgramIds, resolved.currentProgramId).then(() =>
-            prefetchHomeSessionCache(resolved.id)
-          );
-        }
-      }
-
-      return isUserPremium(resolved);
-    } catch (error) {
-      if (isSessionRevokedError(error)) {
-        await handleSessionRevoked();
-      }
-      return false;
-    }
-  }, [handleSessionRevoked]);
-
   const appState = useRef(AppState.currentState);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
       if (appState.current.match(/inactive|background/) && nextState === 'active') {
-        void refreshSubscription().catch(() => refreshUser());
+        void refreshUser();
       }
       appState.current = nextState;
     });
     return () => sub.remove();
-  }, [refreshSubscription, refreshUser]);
+  }, [refreshUser]);
 
   const login = async (email: string, password: string): Promise<User> => {
     const { user: loggedIn } = await api.auth.login(email, password);
     setUser(loggedIn);
-    void subscriptionService.initialize(loggedIn.id);
     void prefetchContent(loggedIn.activeProgramIds, loggedIn.currentProgramId).then(() =>
       prefetchHomeSessionCache(loggedIn.id)
     );
     return loggedIn;
-  };
-
-  const register = async (data: {
-    email: string;
-    password: string;
-    firstName: string;
-    lastName: string;
-  }): Promise<User> => {
-    const { user: registered } = await api.auth.register(data);
-    setUser(registered);
-    void subscriptionService.initialize(registered.id);
-    return registered;
   };
 
   const logout = async () => {
@@ -193,11 +138,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         isPremium,
         login,
-        register,
         logout,
         updateUser,
         refreshUser,
-        refreshSubscription,
       }}
     >
       {children}
@@ -210,5 +153,3 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 }
-
-export { PREMIUM_PLAN };

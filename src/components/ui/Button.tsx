@@ -63,7 +63,17 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.textInverse : colors.accent} />
+        <ActivityIndicator
+          color={
+            variant === 'primary'
+              ? colors.buttonPrimaryText
+              : variant === 'secondary'
+                ? colors.buttonSecondaryText
+                : variant === 'ghost'
+                  ? colors.buttonTertiaryText
+                  : colors.accentText
+          }
+        />
       ) : (
         <Text style={[styles.text, styles[`${variant}Text`], textStyle]}>{title}</Text>
       )}
@@ -88,8 +98,8 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     },
     fullWidth: { width: '100%' },
     disabled: { opacity: 0.45 },
-    primary: { backgroundColor: colors.accent },
-    secondary: { backgroundColor: colors.surfaceElevated },
+    primary: { backgroundColor: colors.buttonPrimaryBg },
+    secondary: { backgroundColor: colors.buttonSecondaryBg },
     ghost: { backgroundColor: 'transparent' },
     outline: {
       backgroundColor: 'transparent',
@@ -98,9 +108,9 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     },
     coral: { backgroundColor: colors.coral },
     text: { ...typography.label, fontSize: 16 },
-    primaryText: { color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
-    secondaryText: { color: colors.text },
-    ghostText: { color: colors.accent },
+    primaryText: { color: colors.buttonPrimaryText, fontFamily: 'Satoshi-Bold' },
+    secondaryText: { color: colors.buttonSecondaryText },
+    ghostText: { color: colors.buttonTertiaryText },
     outlineText: { color: colors.text },
     coralText: { color: colors.white, fontFamily: 'Satoshi-Bold' },
   });

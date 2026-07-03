@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,60 +8,89 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { VimeoPlayer } from '../video/VimeoPlayer';
+import { WorkoutCongratsScreen } from './WorkoutCongratsScreen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Video as VideoType, VideoExercise } from '../../types';
 import { ExerciseLogCard } from './ExerciseLogCard';
 import {
   buildExerciseDrafts,
   countCompletedSets,
   countTotalSets,
-  findCurrentExerciseIndex,
   toggleSetCompleted,
   updateSetField,
-  toWorkoutSetInputs,
   ExerciseDraft,
 } from '../../lib/workoutLog';
-import { formatDuration } from '../../lib/format';
 import { spacing, radius, typography } from '../../theme';
+import {
+  AndroidKeyboardToolbar,
+} from '../ui/KeyboardDismissToolbar';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { useTranslation } from '../../context/LocaleContext';
 import { AppColors } from '../../theme/colors';
 import type { AppShadows } from '../../theme/shadows';
+
+type WorkoutPhase = 'exercise' | 'congrats';
 
 type ComplementaryWorkoutPlayerProps = {
   session: VideoType;
   exercises: VideoExercise[];
-  elapsedSeconds: number;
-  isPlaying: boolean;
-  completed: boolean;
   saving: boolean;
-  onTogglePlay: () => void;
   onClose: () => void;
-  onComplete: (drafts: ExerciseDraft[]) => void;
+  onComplete: (drafts: ExerciseDraft[], elapsedSeconds: number) => void;
 };
 
 export function ComplementaryWorkoutPlayer({
   session,
   exercises,
-  elapsedSeconds,
-  isPlaying,
-  completed,
   saving,
-  onTogglePlay,
   onClose,
   onComplete,
 }: ComplementaryWorkoutPlayerProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const videoHeight = Math.round(windowWidth * (9 / 16));
+
   const [drafts, setDrafts] = useState(() => buildExerciseDrafts(exercises));
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [phase, setPhase] = useState<WorkoutPhase>('exercise');
+  const [playerReady, setPlayerReady] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const totalSets = countTotalSets(drafts);
   const completedSets = countCompletedSets(drafts);
   const progressRatio = totalSets > 0 ? completedSets / totalSets : 0;
-  const currentExerciseIndex = findCurrentExerciseIndex(drafts);
+  const isFirstExercise = activeIndex === 0;
+  const isLastExercise = activeIndex >= exercises.length - 1;
+
+  const activeExercise = exercises[activeIndex];
+  const activeDraft = drafts[activeIndex];
+  const currentVideoId = activeExercise?.vimeoVideoId;
+  const currentVideoHash = activeExercise?.vimeoHash;
+
+  useEffect(() => {
+    if (phase === 'congrats') return;
+    const timer = setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    setPlayerReady(false);
+  }, [currentVideoId, currentVideoHash, activeIndex]);
+
+  useEffect(() => {
+    if (phase === 'congrats') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  }, [phase]);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -69,29 +98,53 @@ export function ComplementaryWorkoutPlayer({
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const progressSegments = useMemo(() => {
-    const segmentCount = exercises.length;
-    const filled = Math.round(progressRatio * segmentCount);
-    return Array.from({ length: segmentCount }, (_, index) => index < filled);
-  }, [exercises.length, progressRatio]);
-
-  const handleToggleSet = (exerciseId: string, setNumber: number) => {
-    setDrafts((prev) => toggleSetCompleted(prev, exerciseId, setNumber));
+  const handleToggleSet = (setNumber: number) => {
+    if (!activeDraft) return;
+    setDrafts((prev) => toggleSetCompleted(prev, activeDraft.exerciseId, setNumber));
   };
 
-  const handleChangeReps = (exerciseId: string, setNumber: number, value: string) => {
-    setDrafts((prev) => updateSetField(prev, exerciseId, setNumber, 'reps', value));
+  const handleChangeReps = (setNumber: number, value: string) => {
+    if (!activeDraft) return;
+    setDrafts((prev) => updateSetField(prev, activeDraft.exerciseId, setNumber, 'reps', value));
   };
 
-  const handleChangeWeight = (exerciseId: string, setNumber: number, value: string) => {
-    setDrafts((prev) => updateSetField(prev, exerciseId, setNumber, 'weightKg', value));
+  const handleChangeWeight = (setNumber: number, value: string) => {
+    if (!activeDraft) return;
+    setDrafts((prev) => updateSetField(prev, activeDraft.exerciseId, setNumber, 'weightKg', value));
+  };
+
+  const goToPrevious = () => {
+    if (isFirstExercise) return;
+    setActiveIndex((index) => index - 1);
+  };
+
+  const goToNext = () => {
+    if (isLastExercise) {
+      setPhase('congrats');
+      return;
+    }
+    setActiveIndex((index) => index + 1);
   };
 
   const handleFinish = () => {
-    onComplete(drafts);
+    onComplete(drafts, elapsedSeconds);
   };
 
-  const hasLoggedSets = toWorkoutSetInputs(drafts).length > 0;
+  if (phase === 'congrats') {
+    return (
+      <WorkoutCongratsScreen
+        sessionTitle={session.title}
+        exerciseCount={exercises.length}
+        elapsedSeconds={elapsedSeconds}
+        saving={saving}
+        onFinish={handleFinish}
+      />
+    );
+  }
+
+  if (!activeDraft || !activeExercise) {
+    return null;
+  }
 
   return (
     <KeyboardAvoidingView
@@ -99,86 +152,110 @@ export function ComplementaryWorkoutPlayer({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <TouchableOpacity onPress={onClose} style={styles.iconBtn} accessibilityLabel="Fermer">
+        <TouchableOpacity onPress={onClose} style={styles.iconBtn} accessibilityLabel={t('common.close')}>
           <Ionicons name="close" size={22} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{session.title}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {session.title}
+          </Text>
           <Text style={styles.headerMeta}>
             {formatTime(elapsedSeconds)} · {Math.round(progressRatio * 100)}%
           </Text>
         </View>
 
-        <TouchableOpacity
-          onPress={handleFinish}
-          style={[styles.finishBtn, completed && styles.finishBtnDone]}
-          disabled={saving || completed}
-          accessibilityLabel="Terminer le training"
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color={colors.textInverse} />
-          ) : (
-            <Ionicons name="flag" size={20} color={completed ? colors.success : colors.textInverse} />
-          )}
-        </TouchableOpacity>
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.progressRow}>
-        {progressSegments.map((filled, index) => (
+        {exercises.map((exercise, index) => (
           <View
-            key={index}
-            style={[styles.progressSegment, filled && styles.progressSegmentFilled]}
+            key={exercise.id}
+            style={[
+              styles.progressSegment,
+              index <= activeIndex && styles.progressSegmentActive,
+              index < activeIndex && styles.progressSegmentDone,
+            ]}
           />
         ))}
       </View>
 
-      <TouchableOpacity style={styles.audioBar} onPress={onTogglePlay} activeOpacity={0.85}>
-        <Ionicons name={isPlaying ? 'pause' : 'play'} size={18} color={colors.text} />
-        <Text style={styles.audioLabel}>
-          {isPlaying ? 'Musique en cours' : 'Lancer la musique'}
-        </Text>
-        <Text style={styles.audioDuration}>{formatDuration(session.durationSeconds)}</Text>
-      </TouchableOpacity>
+      {currentVideoId ? (
+        <View style={styles.videoSection}>
+          <View style={[styles.videoFrame, { width: windowWidth, height: videoHeight }]}>
+            {!playerReady ? (
+              <ActivityIndicator size="large" color={colors.accent} style={styles.videoLoader} />
+            ) : null}
+            <VimeoPlayer
+              key={`${activeExercise.id}-${currentVideoId}-${currentVideoHash ?? ''}`}
+              videoId={currentVideoId}
+              hash={currentVideoHash}
+              mode="signature"
+              presentation="direct"
+              style={StyleSheet.absoluteFill}
+              onReady={() => setPlayerReady(true)}
+            />
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + spacing.xxl + 72 },
+          { paddingBottom: insets.bottom + 88 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {drafts.map((exercise, index) => (
-          <ExerciseLogCard
-            key={exercise.exerciseId}
-            exercise={exercise}
-            isCurrent={index === currentExerciseIndex && !completed}
-            onChangeReps={(setNumber, value) => handleChangeReps(exercise.exerciseId, setNumber, value)}
-            onChangeWeight={(setNumber, value) => handleChangeWeight(exercise.exerciseId, setNumber, value)}
-            onToggleComplete={(setNumber) => handleToggleSet(exercise.exerciseId, setNumber)}
-          />
-        ))}
+        <ExerciseLogCard
+          exercise={activeDraft}
+          isCurrent
+          variant="plain"
+          showCurrentBadge={false}
+          onChangeReps={handleChangeReps}
+          onChangeWeight={handleChangeWeight}
+          onToggleComplete={handleToggleSet}
+        />
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        {completed ? (
-          <View style={styles.completedBanner}>
-            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-            <Text style={styles.completedText}>Training enregistré</Text>
-          </View>
-        ) : (
-          <TouchableOpacity
-            style={[styles.completeButton, !hasLoggedSets && styles.completeButtonMuted]}
-            onPress={handleFinish}
-            disabled={saving}
-          >
-            <Text style={styles.completeButtonText}>
-              {saving ? 'Enregistrement…' : 'Terminer le training'}
-            </Text>
-          </TouchableOpacity>
-        )}
+      <AndroidKeyboardToolbar bottomOffset={72} />
+
+      <View style={[styles.navBar, { paddingBottom: insets.bottom + spacing.md }]}>
+        <TouchableOpacity
+          onPress={goToPrevious}
+          style={[styles.navBtn, isFirstExercise && styles.navBtnDisabled]}
+          disabled={isFirstExercise}
+          accessibilityLabel={t('workout.previousExercise')}
+        >
+          <Ionicons
+            name="chevron-back"
+            size={28}
+            color={isFirstExercise ? colors.textMuted : colors.text}
+          />
+        </TouchableOpacity>
+
+        <Text style={styles.navCounter}>
+          {t('workout.exerciseProgress', {
+            current: activeIndex + 1,
+            total: exercises.length,
+          })}
+        </Text>
+
+        <TouchableOpacity
+          onPress={goToNext}
+          style={styles.navBtn}
+          accessibilityLabel={
+            isLastExercise ? t('workout.finishSession') : t('workout.nextExercise')
+          }
+        >
+          <Ionicons
+            name={isLastExercise ? 'checkmark' : 'chevron-forward'}
+            size={isLastExercise ? 24 : 28}
+            color={colors.text}
+          />
+        </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
   );
@@ -219,16 +296,8 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       marginTop: 2,
       fontVariant: ['tabular-nums'],
     },
-    finishBtn: {
+    headerSpacer: {
       width: 44,
-      height: 44,
-      borderRadius: radius.full,
-      backgroundColor: colors.text,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    finishBtnDone: {
-      backgroundColor: colors.successMuted,
     },
     progressRow: {
       flexDirection: 'row',
@@ -242,76 +311,64 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       borderRadius: radius.full,
       backgroundColor: colors.surfaceMuted,
     },
-    progressSegmentFilled: {
+    progressSegmentActive: {
+      backgroundColor: colors.accent,
+    },
+    progressSegmentDone: {
       backgroundColor: colors.text,
     },
-    audioBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginHorizontal: spacing.lg,
+    videoSection: {
+      backgroundColor: '#000',
       marginBottom: spacing.md,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
     },
-    audioLabel: {
-      ...typography.bodySmall,
-      color: colors.text,
-      flex: 1,
+    videoFrame: {
+      backgroundColor: '#000',
+      overflow: 'hidden',
     },
-    audioDuration: {
-      ...typography.caption,
-      color: colors.textMuted,
+    videoLoader: {
+      ...StyleSheet.absoluteFillObject,
+      zIndex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(0,0,0,0.35)',
     },
     scroll: {
       flex: 1,
     },
     scrollContent: {
       paddingHorizontal: spacing.lg,
-      gap: spacing.md,
+      paddingTop: spacing.md,
     },
-    footer: {
+    navBar: {
       position: 'absolute',
       left: 0,
       right: 0,
       bottom: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       backgroundColor: colors.background,
       borderTopWidth: 1,
       borderTopColor: colors.borderSubtle,
     },
-    completeButton: {
-      backgroundColor: colors.accent,
-      padding: spacing.md + 2,
+    navBtn: {
+      width: 52,
+      height: 52,
       borderRadius: radius.full,
-      alignItems: 'center',
-      ...shadows.accent,
-    },
-    completeButtonMuted: {
-      opacity: 0.85,
-    },
-    completeButtonText: {
-      ...typography.label,
-      color: colors.textInverse,
-      fontFamily: 'Satoshi-Bold',
-    },
-    completedBanner: {
-      flexDirection: 'row',
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.sm,
-      padding: spacing.md,
-      backgroundColor: colors.successMuted,
-      borderRadius: radius.lg,
+      ...shadows.sm,
     },
-    completedText: {
-      color: colors.success,
-      fontFamily: 'Satoshi-Bold',
+    navBtnDisabled: {
+      opacity: 0.45,
+    },
+    navCounter: {
+      ...typography.label,
+      color: colors.textSecondary,
+      fontVariant: ['tabular-nums'],
     },
   });
 }

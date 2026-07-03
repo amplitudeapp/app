@@ -14,6 +14,7 @@ export function getSupabase(): SupabaseClient | null {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        flowType: 'pkce',
       },
     });
   }
@@ -28,27 +29,44 @@ export type DatabaseProfile = {
   avatar_url: string | null;
   subscription_status: 'trial' | 'active' | 'expired' | 'none';
   subscription_expires_at: string | null;
+  subscription_plan: string | null;
   current_program_id: string | null;
+  active_program_ids: string[] | null;
   onboarding_completed: boolean;
   share_stats_community: boolean;
+  experience_level: 'beginner' | 'intermediate' | 'expert' | null;
   premium_prompt_count: number;
   last_premium_prompt_at: string | null;
   created_at: string;
 };
 
-export type DatabaseProgram = {
+export type DatabaseMethod = {
   id: string;
   title: string;
   subtitle: string | null;
   goal: string;
   description: string | null;
-  duration_weeks: number;
   cover_image_url: string | null;
   tagline: string | null;
+  status: 'draft' | 'published';
+  sort_order: number;
+};
+
+export type DatabaseProgram = {
+  id: string;
+  method_id: string | null;
+  title: string;
+  subtitle?: string | null;
+  goal?: string;
+  description?: string | null;
+  duration_weeks: number;
+  cover_image_url?: string | null;
+  tagline?: string | null;
   signature_session_id: string | null;
   signature_session_ids: string[] | null;
   complementary_session_ids: string[] | null;
-  is_premium: boolean;
+  mobility_session_ids: string[] | null;
+  session_section_order?: string[] | null;
   sort_order: number;
   updated_at: string;
 };
@@ -62,7 +80,7 @@ export type DatabaseVideo = {
   thumbnail_url: string | null;
   vimeo_video_id: string;
   vimeo_hash: string | null;
-  type: 'signature' | 'complementary';
+  type: 'signature' | 'complementary' | 'mobility';
   week_number: number;
   order_in_week: number;
   status: 'draft' | 'published' | 'archived';

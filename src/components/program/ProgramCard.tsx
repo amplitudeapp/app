@@ -3,12 +3,12 @@ import {
   TouchableOpacity,
   View,
   Text,
-  Image,
   StyleSheet,
   Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { RemoteImage } from '../ui/RemoteImage';
 import { Program } from '../../types';
 import { spacing, radius, typography} from '../../theme';
 import { AppColors } from '../../theme/colors';
@@ -16,6 +16,7 @@ import type { AppShadows } from '../../theme/shadows';
 
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { getProgramSubtitleLabel } from '../../lib/programDisplay';
 
 const CARD_WIDTH = Dimensions.get('window').width * 0.72;
 
@@ -24,7 +25,9 @@ interface ProgramCardProps {
   onPress: () => void;
   compact?: boolean;
   horizontal?: boolean;
-  locked?: boolean;
+  hideDuration?: boolean;
+  /** Affiche la description du programme (liste méthode) */
+  showDescription?: boolean;
 }
 
 export function ProgramCard({
@@ -32,11 +35,12 @@ export function ProgramCard({
   onPress,
   compact = false,
   horizontal = false,
-  locked = false,
+  hideDuration = false,
+  showDescription = false,
 }: ProgramCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
-  const subtitleLabel = program.subtitle.split('—')[0].trim();
+  const subtitleLabel = getProgramSubtitleLabel(program.subtitle);
 
   if (horizontal) {
     return (
@@ -45,25 +49,21 @@ export function ProgramCard({
         activeOpacity={0.9}
         accessibilityRole="button"
         accessibilityLabel={`Programme ${program.title}`}
-        style={[styles.horizontalCard, locked && styles.lockedCard]}
+        style={styles.horizontalCard}
       >
-        <Image source={{ uri: program.coverImageUrl }} style={[styles.horizontalImage, locked && styles.lockedImage]} />
-        {locked ? (
-          <View style={styles.lockBadge}>
-            <Ionicons name="lock-closed" size={14} color={colors.mediaText} />
-            <Text style={styles.lockBadgeText}>Premium</Text>
-          </View>
-        ) : null}
+        <RemoteImage uri={program.coverImageUrl} style={styles.horizontalImage} />
         <LinearGradient
           colors={['transparent', colors.mediaGradientFadeMid, colors.mediaGradientFade]}
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.horizontalContent}>
-          <View style={styles.pills}>
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>{program.durationWeeks} sem.</Text>
+          {!hideDuration && (
+            <View style={styles.pills}>
+              <View style={styles.pill}>
+                <Text style={styles.pillText}>{program.durationWeeks} sem.</Text>
+              </View>
             </View>
-          </View>
+          )}
           <Text style={styles.horizontalTitle}>{program.title}</Text>
           <Text style={styles.horizontalDesc} numberOfLines={2}>{program.description}</Text>
         </View>
@@ -77,15 +77,9 @@ export function ProgramCard({
       activeOpacity={0.9}
       accessibilityRole="button"
       accessibilityLabel={`Programme ${program.title}`}
-      style={[styles.container, compact && styles.compact, locked && styles.lockedCard]}
+      style={[styles.container, compact && styles.compact]}
     >
-      <Image source={{ uri: program.coverImageUrl }} style={[styles.image, locked && styles.lockedImage]} />
-      {locked ? (
-        <View style={styles.lockBadge}>
-          <Ionicons name="lock-closed" size={14} color={colors.mediaText} />
-          <Text style={styles.lockBadgeText}>Premium</Text>
-        </View>
-      ) : null}
+      <RemoteImage uri={program.coverImageUrl} style={styles.image} />
       <LinearGradient
         colors={['transparent', colors.mediaGradientFadeMid, colors.mediaGradientFade]}
         style={StyleSheet.absoluteFill}
@@ -97,15 +91,23 @@ export function ProgramCard({
         <Text style={styles.title}>{program.title}</Text>
         {!compact && (
           <>
-            <Text style={styles.tagline}>{program.tagline}</Text>
-            <Text style={styles.meta}>
-              Cours signature · {program.durationWeeks} semaines
-            </Text>
+            {showDescription && program.description?.trim() ? (
+              <Text style={styles.description} numberOfLines={4}>
+                {program.description}
+              </Text>
+            ) : program.tagline ? (
+              <Text style={styles.tagline}>{program.tagline}</Text>
+            ) : null}
+            {!hideDuration && (
+              <Text style={styles.meta}>
+                Cours signature · {program.durationWeeks} semaines
+              </Text>
+            )}
           </>
         )}
       </View>
-      <View style={[styles.playBtn, locked && styles.playBtnLocked]}>
-        <Ionicons name={locked ? 'lock-closed' : 'play'} size={18} color={colors.mediaText} />
+      <View style={styles.playBtn}>
+        <Ionicons name="play" size={18} color={colors.playButtonIcon} />
       </View>
     </TouchableOpacity>
   );
@@ -136,10 +138,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     },
     subtitleBadgeText: {
       ...typography.caption,
-      fontSize: 10,
-      letterSpacing: 0.5,
+      fontSize: 11,
+      letterSpacing: 0.2,
       color: colors.mediaText,
-      textTransform: 'uppercase',
+      textTransform: 'none',
     },
     title: {
       ...typography.h2,
@@ -150,6 +152,12 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       ...typography.bodySmall,
       color: colors.mediaTextSecondary,
       marginTop: spacing.xs,
+    },
+    description: {
+      ...typography.bodySmall,
+      color: colors.mediaTextSecondary,
+      marginTop: spacing.xs,
+      lineHeight: 20,
     },
     meta: {
       ...typography.caption,
@@ -167,38 +175,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       width: 44,
       height: 44,
       borderRadius: radius.full,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.playButtonBg,
       alignItems: 'center',
       justifyContent: 'center',
       ...shadows.accent,
-    },
-    playBtnLocked: {
-      backgroundColor: 'rgba(255,255,255,0.25)',
-    },
-    lockedCard: {
-      opacity: 0.9,
-    },
-    lockedImage: {
-      opacity: 0.65,
-    },
-    lockBadge: {
-      position: 'absolute',
-      top: spacing.md,
-      left: spacing.md,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.mediaPillBg,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: radius.full,
-      zIndex: 2,
-    },
-    lockBadgeText: {
-      ...typography.caption,
-      fontSize: 10,
-      color: colors.mediaText,
-      fontFamily: 'Satoshi-Bold',
     },
     horizontalCard: {
       width: CARD_WIDTH,
