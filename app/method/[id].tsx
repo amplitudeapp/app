@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ProgramCard } from '../../src/components/program/ProgramCard';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { useMethod, useMethods, useProgramsByMethod } from '../../src/hooks/useContent';
+import { useResponsive, SIDEBAR_WIDTH } from '../../src/hooks/useResponsive';
 import { spacing, typography } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
@@ -20,6 +21,15 @@ export default function MethodProgramsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isTablet, isLandscape, screenWidth } = useResponsive();
+  const gridColumns = isTablet ? (isLandscape ? 3 : 2) : 1;
+  const gridGap = spacing.md;
+  const availableWidth =
+    screenWidth - (isTablet ? SIDEBAR_WIDTH : 0) - spacing.lg * 2;
+  const cardWidth =
+    gridColumns > 1
+      ? (availableWidth - gridGap * (gridColumns - 1)) / gridColumns
+      : undefined;
   const { methods } = useMethods();
   const methodFromList = useMemo(
     () => methods.find((item) => item.id === id),
@@ -84,14 +94,17 @@ export default function MethodProgramsScreen() {
       ) : programs.length === 0 ? (
         <Text style={styles.empty}>{t('programs.emptyMethodPrograms')}</Text>
       ) : (
-        programs.map((program) => (
-          <ProgramCard
-            key={program.id}
-            program={program}
-            showDescription={programs.length > 1}
-            onPress={() => openProgram(program.id)}
-          />
-        ))
+        <View style={gridColumns > 1 ? [styles.grid, { columnGap: gridGap }] : undefined}>
+          {programs.map((program) => (
+            <ProgramCard
+              key={program.id}
+              program={program}
+              showDescription={programs.length > 1}
+              onPress={() => openProgram(program.id)}
+              style={cardWidth ? { width: cardWidth } : undefined}
+            />
+          ))}
+        </View>
       )}
     </ScrollView>
   );
@@ -100,6 +113,7 @@ export default function MethodProgramsScreen() {
 function createStyles(colors: AppColors, _shadows: AppShadows) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
     loadingScreen: {
       flex: 1,
       alignItems: 'center',

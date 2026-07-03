@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useResponsive } from '../../src/hooks/useResponsive';
+import { useResponsive, SIDEBAR_WIDTH } from '../../src/hooks/useResponsive';
 import { ProgramCard } from '../../src/components/program/ProgramCard';
 import { ActiveProgramSummaryCard } from '../../src/components/home/ActiveProgramCard';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
@@ -28,7 +28,15 @@ type ProgramsScreenTab = 'all' | 'inProgress';
 export default function ProgramsScreen() {
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const { isTablet } = useResponsive();
+  const { isTablet, isLandscape, screenWidth } = useResponsive();
+  const gridColumns = isTablet ? (isLandscape ? 3 : 2) : 1;
+  const gridGap = spacing.md;
+  const availableWidth =
+    screenWidth - (isTablet ? SIDEBAR_WIDTH : 0) - spacing.lg * 2;
+  const cardWidth =
+    gridColumns > 1
+      ? (availableWidth - gridGap * (gridColumns - 1)) / gridColumns
+      : undefined;
   const router = useRouter();
   const { t } = useTranslation();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
@@ -120,14 +128,17 @@ export default function ProgramsScreen() {
           ) : filteredMethods.length === 0 ? (
             <Text style={styles.empty}>{t('programs.emptyAll')}</Text>
           ) : (
-            filteredMethods.map((method) => (
-              <ProgramCard
-                key={method.id}
-                program={methodToCardProgram(method)}
-                hideDuration
-                onPress={() => openMethod(method.id)}
-              />
-            ))
+            <View style={gridColumns > 1 ? [styles.grid, { columnGap: gridGap }] : undefined}>
+              {filteredMethods.map((method) => (
+                <ProgramCard
+                  key={method.id}
+                  program={methodToCardProgram(method)}
+                  hideDuration
+                  onPress={() => openMethod(method.id)}
+                  style={cardWidth ? { width: cardWidth } : undefined}
+                />
+              ))}
+            </View>
           )}
         </>
       )}
@@ -138,6 +149,7 @@ export default function ProgramsScreen() {
 function createStyles(colors: AppColors, _shadows: AppShadows) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    grid: { flexDirection: 'row', flexWrap: 'wrap' },
     filters: { marginBottom: spacing.lg },
     filtersContent: { gap: spacing.sm, paddingVertical: spacing.xs },
     empty: {

@@ -5,6 +5,8 @@ import {
   Text,
   StyleSheet,
   Dimensions,
+  ViewStyle,
+  StyleProp,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +30,8 @@ interface ProgramCardProps {
   hideDuration?: boolean;
   /** Affiche la description du programme (liste méthode) */
   showDescription?: boolean;
+  /** Surcharge de largeur/marges (grille tablette) */
+  style?: StyleProp<ViewStyle>;
 }
 
 export function ProgramCard({
@@ -37,6 +41,7 @@ export function ProgramCard({
   horizontal = false,
   hideDuration = false,
   showDescription = false,
+  style,
 }: ProgramCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
@@ -77,7 +82,7 @@ export function ProgramCard({
       activeOpacity={0.9}
       accessibilityRole="button"
       accessibilityLabel={`Programme ${program.title}`}
-      style={[styles.container, compact && styles.compact]}
+      style={[styles.container, compact && styles.compact, style]}
     >
       <RemoteImage uri={program.coverImageUrl} style={styles.image} />
       <LinearGradient

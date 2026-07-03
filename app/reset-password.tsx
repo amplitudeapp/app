@@ -49,6 +49,10 @@ export default function ResetPasswordScreen() {
   const processAuthUrl = useCallback(
     async (url?: string | null) => {
       if (!url || !url.includes('reset-password')) return;
+      // getInitialURL() et l'écouteur 'url' peuvent tous deux se déclencher pour le
+      // même lien au démarrage à froid — ignorer tout traitement redondant une fois
+      // la session déjà établie (le code PKCE est à usage unique).
+      if (recoveryReady.current) return;
 
       try {
         const result = await handleSupabaseAuthDeepLink(url);
@@ -56,6 +60,7 @@ export default function ResetPasswordScreen() {
           markRecoveryReady();
         }
       } catch (e) {
+        if (recoveryReady.current) return;
         setError(getAuthErrorMessage(e, t));
         setScreenState('invalid');
         recoveryReady.current = true;

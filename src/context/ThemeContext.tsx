@@ -26,9 +26,16 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>('dark');
+type ThemeProviderProps = {
+  children: React.ReactNode;
+  /** Force un mode fixe pour ce sous-arbre (ignore la préférence utilisateur). */
+  forcedMode?: ThemeMode;
+};
+
+export function ThemeProvider({ children, forcedMode }: ThemeProviderProps) {
+  const [mode, setModeState] = useState<ThemeMode>(forcedMode ?? 'dark');
   useEffect(() => {
+    if (forcedMode) return;
     Promise.all([
       AsyncStorage.getItem(STORAGE_KEY),
       AsyncStorage.getItem(EXPLICIT_KEY),
@@ -37,7 +44,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setModeState(stored);
       }
     });
-  }, []);
+  }, [forcedMode]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
