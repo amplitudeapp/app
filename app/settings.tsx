@@ -54,7 +54,7 @@ const DEFAULT_NOTIF_PREFS: NotificationPreferences = {
 
 export default function SettingsScreen() {
   const styles = useThemedStyles(createStyles);
-  const { colors, isDark, setMode } = useTheme();
+  const { colors } = useTheme();
   const { t, locale, setLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -442,20 +442,6 @@ export default function SettingsScreen() {
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
-        <View style={[styles.switchRow, styles.switchRowBorder]}>
-          <View style={styles.switchRowText}>
-            <Text style={styles.switchTitle}>{t('settings.darkMode')}</Text>
-            <Text style={styles.switchSub}>
-              {isDark ? t('settings.darkOn') : t('settings.darkOff')}
-            </Text>
-          </View>
-          <Switch
-            value={isDark}
-            onValueChange={(value) => setMode(value ? 'dark' : 'light')}
-            trackColor={{ false: colors.surfaceMuted, true: colors.accentSubtle }}
-            thumbColor={isDark ? colors.accent : colors.textMuted}
-          />
         </View>
         {isPremium ? (
           <View style={[styles.switchRow, styles.switchRowBorder]}>

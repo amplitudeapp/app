@@ -45,29 +45,7 @@ function baseShadows(accentShadowColor: string, accentOpacity = 0.35) {
   };
 }
 
-/** Halo accent — mode sombre */
+/** Halo accent */
 export const shadowsDark = baseShadows('#EEDC9A', 0.32);
 
-const noShadow = Platform.select<ViewStyle>({
-  ios: {
-    shadowColor: 'transparent',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0,
-    shadowRadius: 0,
-  },
-  android: { elevation: 0 },
-  default: {},
-});
-
-/** Pas d’ombres — mode clair */
-export const shadowsLight = {
-  sm: noShadow,
-  md: noShadow,
-  lg: noShadow,
-  accent: noShadow,
-};
-
-/** @deprecated Préférer useTheme().shadows */
-export const shadows = shadowsLight;
-
-export type AppShadows = typeof shadowsLight;
+export type AppShadows = typeof shadowsDark;

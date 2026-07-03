@@ -7,6 +7,7 @@ type ParsedAuthParams = {
   access_token: string | null;
   refresh_token: string | null;
   code: string | null;
+  token_hash: string | null;
   type: string | null;
   error: string | null;
   error_description: string | null;
@@ -51,6 +52,7 @@ export function parseSupabaseAuthUrl(url: string): ParsedAuthParams {
     access_token: params.access_token ?? null,
     refresh_token: params.refresh_token ?? null,
     code: params.code ?? null,
+    token_hash: params.token_hash ?? null,
     type: params.type ?? null,
     error: params.error ?? null,
     error_description: params.error_description ?? null,
@@ -63,11 +65,20 @@ export async function handleSupabaseAuthDeepLink(
   const sb = getSupabase();
   if (!sb || !url) return 'none';
 
-  const { access_token, refresh_token, code, type, error, error_description } =
+  const { access_token, refresh_token, code, token_hash, type, error, error_description } =
     parseSupabaseAuthUrl(url);
 
   if (error) {
     throw new Error(error_description ?? error);
+  }
+
+  // Pattern recommandé : le token_hash n'est consommé que par cet appel explicite,
+  // jamais par un simple GET — insensible aux prefetch des clients mail.
+  if (token_hash) {
+    const otpType = type === 'magiclink' || type === 'email' ? 'email' : 'recovery';
+    const { error: otpError } = await sb.auth.verifyOtp({ type: otpType, token_hash });
+    if (otpError) throw otpError;
+    return type === 'recovery' ? 'recovery' : 'session';
   }
 
   if (code) {

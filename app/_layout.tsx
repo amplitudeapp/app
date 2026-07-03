@@ -59,7 +59,7 @@ export default function RootLayout() {
 }
 
 function AppShell() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = createLayoutStyles(colors);
 
   return (
@@ -69,7 +69,7 @@ function AppShell() {
           <AccessGate>
             <PushNotificationsRegistrar />
             <AndroidKeyboardToolbar />
-            <StatusBar style={isDark ? 'light' : 'dark'} />
+            <StatusBar style="light" />
             <Stack
               screenOptions={{
                 headerShown: false,

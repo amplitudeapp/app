@@ -30,12 +30,11 @@ import {
 } from '../../src/lib/programProgress';
 import { ScheduledSession, Video } from '../../src/types';
 import { spacing, radius, typography} from '../../src/theme';
-import { AppColors, colorsDark } from '../../src/theme/colors';
-import { shadowsDark } from '../../src/theme/shadows';
+import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
-import { useTheme, ThemeProvider } from '../../src/context/ThemeContext';
+import { useTheme } from '../../src/context/ThemeContext';
 import { useTranslation } from '../../src/context/LocaleContext';
 
 export default function HomeScreen() {
@@ -137,15 +136,13 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <ThemeProvider forcedMode="dark">
-            <ActiveProgramSummaryCard
-              programId={primaryProgramId}
-              methods={methods}
-              sessionLogs={sessionLogs}
-              showResume
-              onPress={() => router.push(`/program/${primaryProgramId}`)}
-            />
-          </ThemeProvider>
+          <ActiveProgramSummaryCard
+            programId={primaryProgramId}
+            methods={methods}
+            sessionLogs={sessionLogs}
+            showResume
+            onPress={() => router.push(`/program/${primaryProgramId}`)}
+          />
         </View>
       ) : null}
 
@@ -157,59 +154,51 @@ export default function HomeScreen() {
               <Text style={styles.sectionLinkAccent}>{t('home.seeAll')}</Text>
             </TouchableOpacity>
           </View>
-          <ThemeProvider forcedMode="dark">
-            <Card elevated style={styles.scheduledCard}>
-              {plannedSessions.slice(0, 3).map((item, index) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.scheduledRow, index > 0 && styles.scheduledRowBorderDark]}
-                  onPress={() => startPlannedSession(item)}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.scheduledIcon}>
-                    <Ionicons name="calendar-outline" size={18} color={colorsDark.accentText} />
-                  </View>
-                  <View style={styles.scheduledInfo}>
-                    <Text style={styles.scheduledTitleDark} numberOfLines={1}>
-                      {item.videoTitle}
-                    </Text>
-                    <Text style={styles.scheduledMetaDark}>
-                      {format(parseISO(item.scheduledDate), 'EEEE d MMMM', { locale: dateLocale })}
-                      {' · '}
-                      {t('calendar.planned')}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colorsDark.textMuted} />
-                </TouchableOpacity>
-              ))}
-            </Card>
-          </ThemeProvider>
+          <Card elevated style={styles.scheduledCard}>
+            {plannedSessions.slice(0, 3).map((item, index) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.scheduledRow, index > 0 && styles.scheduledRowBorder]}
+                onPress={() => startPlannedSession(item)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.scheduledIcon}>
+                  <Ionicons name="calendar-outline" size={18} color={colors.accentText} />
+                </View>
+                <View style={styles.scheduledInfo}>
+                  <Text style={styles.scheduledTitle} numberOfLines={1}>
+                    {item.videoTitle}
+                  </Text>
+                  <Text style={styles.scheduledMeta}>
+                    {format(parseISO(item.scheduledDate), 'EEEE d MMMM', { locale: dateLocale })}
+                    {' · '}
+                    {t('calendar.planned')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ))}
+          </Card>
         </>
       ) : null}
 
       {hasActivePrograms && primaryProgramId ? (
-        <ThemeProvider forcedMode="dark">
-          <ActiveProgramWeekSessions
-            programId={primaryProgramId}
-            methods={methods}
-            showHeading={false}
-            sectionTitle={t('home.thisWeek')}
-            sessionLogs={sessionLogs}
-            onOpenSession={openSessionVideo}
-          />
-        </ThemeProvider>
+        <ActiveProgramWeekSessions
+          programId={primaryProgramId}
+          methods={methods}
+          showHeading={false}
+          sectionTitle={t('home.thisWeek')}
+          sessionLogs={sessionLogs}
+          onOpenSession={openSessionVideo}
+        />
       ) : (
-        <ThemeProvider forcedMode="dark">
-          <Card elevated style={styles.methodHint}>
-            <Text style={styles.methodHintTitleDark}>{t('home.noActiveMethod')}</Text>
-            <Text style={styles.methodHintTextDark}>{t('home.noActiveMethodDesc')}</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/programs')}>
-              <Text style={{ ...typography.label, color: colorsDark.buttonTertiaryText }}>
-                {t('home.chooseMethod')}
-              </Text>
-            </TouchableOpacity>
-          </Card>
-        </ThemeProvider>
+        <Card elevated style={styles.methodHint}>
+          <Text style={styles.methodHintTitle}>{t('home.noActiveMethod')}</Text>
+          <Text style={styles.methodHintText}>{t('home.noActiveMethodDesc')}</Text>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/programs')}>
+            <Text style={styles.sectionLinkAccent}>{t('home.chooseMethod')}</Text>
+          </TouchableOpacity>
+        </Card>
       )}
 
       <View style={styles.sectionHeader}>
@@ -242,14 +231,14 @@ export default function HomeScreen() {
 
       {hasActivePrograms && primaryProgramId ? (
         <View style={styles.statsRow}>
-          <View style={styles.statCardDark}>
-            <Ionicons name="flame-outline" size={20} color={colorsDark.accentText} />
-            <Text style={styles.statValueDark}>{progressStats?.totalProgramSessions ?? '—'}</Text>
-            <Text style={styles.statLabelDark}>{t('home.sessions')}</Text>
+          <View style={styles.statCard}>
+            <Ionicons name="flame-outline" size={20} color={colors.accentText} />
+            <Text style={styles.statValue}>{progressStats?.totalProgramSessions ?? '—'}</Text>
+            <Text style={styles.statLabel}>{t('home.sessions')}</Text>
           </View>
-          <View style={styles.statCardDark}>
-            <Ionicons name="time-outline" size={20} color={colorsDark.accentText} />
-            <Text style={styles.statValueDark}>
+          <View style={styles.statCard}>
+            <Ionicons name="time-outline" size={20} color={colors.accentText} />
+            <Text style={styles.statValue}>
               {progressStats && progressStats.averageDurationSeconds > 0
                 ? formatDuration(progressStats.averageDurationSeconds)
                 : signatureVideos[0] || mobilityVideos[0] || complementaries[0]
@@ -261,16 +250,16 @@ export default function HomeScreen() {
                     )
                   : '—'}
             </Text>
-            <Text style={styles.statLabelDark}>{t('home.avgDuration')}</Text>
+            <Text style={styles.statLabel}>{t('home.avgDuration')}</Text>
           </View>
-          <View style={styles.statCardDark}>
-            <Ionicons name="trophy-outline" size={20} color={colorsDark.accentText} />
-            <Text style={styles.statValueDark}>
+          <View style={styles.statCard}>
+            <Ionicons name="trophy-outline" size={20} color={colors.accentText} />
+            <Text style={styles.statValue}>
               {progressStats
                 ? `${progressStats.sessionsThisWeek}/${WEEKLY_SESSION_GOAL}`
                 : '—'}
             </Text>
-            <Text style={styles.statLabelDark}>{t('home.thisWeekStat')}</Text>
+            <Text style={styles.statLabel}>{t('home.thisWeekStat')}</Text>
           </View>
         </View>
       ) : null}
@@ -331,10 +320,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     borderTopWidth: 1,
     borderTopColor: colors.borderSubtle,
   },
-  scheduledRowBorderDark: {
-    borderTopWidth: 1,
-    borderTopColor: colorsDark.borderSubtle,
-  },
   scheduledIcon: {
     width: 32,
     alignItems: 'center',
@@ -342,8 +327,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   scheduledInfo: { flex: 1, minWidth: 0 },
   scheduledTitle: { ...typography.label, color: colors.text },
   scheduledMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 2, textTransform: 'capitalize' },
-  scheduledTitleDark: { ...typography.label, color: colorsDark.text },
-  scheduledMetaDark: { ...typography.bodySmall, color: colorsDark.textMuted, marginTop: 2, textTransform: 'capitalize' },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -366,15 +349,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   methodHintText: {
     ...typography.bodySmall,
     color: colors.textSecondary,
-    lineHeight: 22,
-  },
-  methodHintTitleDark: {
-    ...typography.label,
-    color: colorsDark.text,
-  },
-  methodHintTextDark: {
-    ...typography.bodySmall,
-    color: colorsDark.textSecondary,
     lineHeight: 22,
   },
   exploreCarousel: {
@@ -405,16 +379,5 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   },
   statValue: { ...typography.h3, color: colors.text, fontFamily: 'Satoshi-Bold' },
   statLabel: { ...typography.bodySmall, color: colors.textMuted, fontSize: 11 },
-  statCardDark: {
-    flex: 1,
-    backgroundColor: colorsDark.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    alignItems: 'center',
-    gap: spacing.xs,
-    ...shadowsDark.sm,
-  },
-  statValueDark: { ...typography.h3, color: colorsDark.text, fontFamily: 'Satoshi-Bold' },
-  statLabelDark: { ...typography.bodySmall, color: colorsDark.textMuted, fontSize: 11 },
   });
 }

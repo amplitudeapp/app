@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../../src/components/ui/Button';
 import { ProfileAvatarPicker } from '../../src/components/profile/ProfileAvatarPicker';
 import { useAuth } from '../../src/context/AuthContext';
-import { useTheme, ThemeMode } from '../../src/context/ThemeContext';
+import { useTheme } from '../../src/context/ThemeContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
 import { uploadProfileAvatar } from '../../src/lib/profileAvatarUpload';
 import { getOnboardingSteps } from '../../src/i18n';
@@ -58,7 +58,7 @@ const DEFAULT_NOTIF_PREFS: NotificationPreferences = {
 export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, isDark, setMode } = useTheme();
+  const { colors } = useTheme();
   const { t, locale } = useTranslation();
   const { updateUser, user } = useAuth();
 
@@ -68,7 +68,6 @@ export default function OnboardingScreen() {
 
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('beginner');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
-  const [themeMode, setThemeMode] = useState<ThemeMode>(isDark ? 'dark' : 'light');
   const [shareStats, setShareStats] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [healthEnabled, setHealthEnabled] = useState(false);
@@ -94,8 +93,6 @@ export default function OnboardingScreen() {
 
     setFinishing(true);
     try {
-      setMode(themeMode);
-
       let avatarUrl: string | undefined;
       if (avatarUri && !avatarUri.startsWith('http')) {
         setUploadingAvatar(true);
@@ -251,20 +248,6 @@ export default function OnboardingScreen() {
       case INTRO_COUNT + 2:
         return (
           <View style={styles.prefsList}>
-            <View style={styles.prefRow}>
-              <View style={styles.prefText}>
-                <Text style={styles.prefTitle}>{t('settings.darkMode')}</Text>
-                <Text style={styles.prefSub}>
-                  {themeMode === 'dark' ? t('settings.darkOn') : t('settings.darkOff')}
-                </Text>
-              </View>
-              <Switch
-                value={themeMode === 'dark'}
-                onValueChange={(value) => setThemeMode(value ? 'dark' : 'light')}
-                trackColor={{ false: 'rgba(255,255,255,0.2)', true: colors.accentSubtle }}
-                thumbColor={themeMode === 'dark' ? colors.accent : '#888'}
-              />
-            </View>
             <View style={styles.prefRow}>
               <View style={styles.prefText}>
                 <Text style={styles.prefTitle}>{t('settings.shareStats')}</Text>
