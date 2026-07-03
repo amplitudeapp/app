@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getSupabase } from '../../src/lib/supabase';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../../src/components/ui/Button';
@@ -9,7 +9,6 @@ import { AuthFormLayout } from '../../src/components/auth/AuthFormLayout';
 import { useAuth } from '../../src/context/AuthContext';
 import { getAuthErrorMessage } from '../../src/lib/authErrors';
 import { api } from '../../src/services/api/client';
-import { PREMIUM_SUBSCRIBE_URL } from '../../src/constants/subscription';
 import { spacing, radius, typography} from '../../src/theme';
 import { AppColors, colorsDark } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
@@ -208,10 +207,6 @@ export default function LoginScreen() {
           ? t('auth.loginSetupSubtitle', { email: email.trim() })
           : t('auth.accountNotFound');
 
-  const openSubscribePage = () => {
-    void Linking.openURL(PREMIUM_SUBSCRIBE_URL);
-  };
-
   const primaryAction =
     step === 'email'
       ? handleContinueEmail
@@ -219,7 +214,7 @@ export default function LoginScreen() {
         ? handlePasswordLogin
         : step === 'setup'
           ? handleSetupPassword
-          : openSubscribePage;
+          : handleBack;
 
   const primaryLabel =
     step === 'email'
@@ -228,7 +223,7 @@ export default function LoginScreen() {
         ? t('auth.login')
         : step === 'setup'
           ? t('auth.createPasswordAndLogin')
-          : t('auth.noAccountCta');
+          : t('auth.backToLogin');
 
   return (
     <AuthFormLayout

@@ -2,9 +2,8 @@ export const fr = {
   access: {
     expiredTitle: 'Aucun abonnement actif',
     expiredBody:
-      'Nous ne trouvons pas d’abonnement actif pour ce compte. Si vous venez de payer, patientez une minute et réessayez. Sinon, renouvelez sur notre site.',
+      'Nous ne trouvons pas d’abonnement actif pour ce compte. Si vous venez de payer, patientez une minute et réessayez.',
     retryCta: 'Réessayer',
-    renewCta: 'Voir les offres',
   },
   common: {
     error: 'Erreur',
@@ -50,9 +49,8 @@ export const fr = {
       'Votre abonnement est actif pour {{email}}. Choisissez un mot de passe pour accéder à l’app.',
     continue: 'Continuer',
     createPasswordAndLogin: 'Créer mon mot de passe',
-    accountNotFound: 'Aucun compte trouvé avec cet email. Abonnez-vous sur amplitudeapp.fr pour créer votre accès.',
+    accountNotFound: 'Aucun compte trouvé avec cet email.',
     noAccountTitle: 'Aucun compte trouvé',
-    noAccountCta: 'Voir les offres',
     passwordAlreadySet: 'Un mot de passe est déjà défini pour ce compte. Connectez-vous avec votre mot de passe.',
     noActiveSubscription: 'Aucun abonnement actif n’est lié à cet email.',
     registerTitle: 'Créer un compte',

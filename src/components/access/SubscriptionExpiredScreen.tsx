@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Linking } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../context/LocaleContext';
-import { PREMIUM_SUBSCRIBE_URL } from '../../constants/subscription';
 import { spacing, radius, typography } from '../../theme';
 import { BRAND_ACCENT, BRAND_ON_ACCENT } from '../../theme/brand';
 
@@ -37,17 +36,10 @@ export function SubscriptionExpiredScreen() {
 
       <Button
         title={t('access.retryCta')}
-        variant="secondary"
         loading={checking}
         onPress={() => void handleRetry()}
         fullWidth
         style={styles.retry}
-      />
-      <Button
-        title={t('access.renewCta')}
-        onPress={() => void Linking.openURL(PREMIUM_SUBSCRIBE_URL)}
-        fullWidth
-        style={styles.cta}
       />
       <Button title={t('profile.logout')} variant="ghost" onPress={() => void logout()} fullWidth />
     </View>
@@ -85,5 +77,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   retry: { alignSelf: 'stretch', marginBottom: spacing.sm },
-  cta: { alignSelf: 'stretch', marginBottom: spacing.sm },
 });
