@@ -59,7 +59,7 @@ async function persistNotifyLog(
   }
 }
 
-async function getResendConfig(
+export async function getResendConfig(
   supabase: SupabaseClient,
   encryptionKey: string
 ): Promise<{ apiKey: string; from: string; replyTo: string } | null> {

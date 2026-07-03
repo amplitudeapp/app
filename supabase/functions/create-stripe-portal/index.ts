@@ -53,6 +53,16 @@ Deno.serve(async (req) => {
     });
   }
 
+  let returnUrl = 'https://www.amplitudeapp.fr';
+  try {
+    const body = await req.json();
+    if (typeof body?.return_url === 'string' && body.return_url.startsWith('https://')) {
+      returnUrl = body.return_url;
+    }
+  } catch {
+    // pas de body / body invalide : on garde la valeur par défaut
+  }
+
   const userId = authData.user.id;
   const userEmail = authData.user.email ?? undefined;
   const supabase = createClient(supabaseUrl, serviceRoleKey);
@@ -76,7 +86,7 @@ Deno.serve(async (req) => {
 
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
-      return_url: 'amplitude://subscription',
+      return_url: returnUrl,
     });
 
     return new Response(JSON.stringify({ url: session.url }), {
