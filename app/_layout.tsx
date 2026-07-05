@@ -12,6 +12,7 @@ import { AuthProvider } from '../src/context/AuthContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { LocaleProvider } from '../src/context/LocaleContext';
 import { AccessGate } from '../src/components/access/AccessGate';
+import { AuthDeepLinkHandler } from '../src/components/auth/AuthDeepLinkHandler';
 import { PushNotificationsRegistrar } from '../src/components/notifications/PushNotificationsRegistrar';
 import {
   AndroidKeyboardToolbar,
@@ -66,6 +67,7 @@ function AppShell() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AuthProvider>
+          <AuthDeepLinkHandler />
           <AccessGate>
             <PushNotificationsRegistrar />
             <AndroidKeyboardToolbar />

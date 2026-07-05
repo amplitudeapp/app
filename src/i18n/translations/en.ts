@@ -98,11 +98,17 @@ export const en = {
     forgotPassword: 'Forgot password?',
     forgotPasswordSentTitle: 'Email sent',
     forgotPasswordSentBody:
-      'If an account exists for {{email}}, you will receive a link to reset your password.',
+      'A 6-digit code was sent to {{email}}. Enter it in the app to choose a new password.',
+    resetOtpLabel: 'Code from email',
+    resetOtpSubtitle: 'Enter the code sent to {{email}}, then choose a new password.',
+    resetOtpRequired: 'Enter the 6-digit code from your email.',
+    resetEnterCode: 'Enter code manually',
     resetPasswordTitle: 'New password',
     resetPasswordSubtitle: 'Choose a new password for your account.',
     resetPasswordSave: 'Save password',
     resetLinkInvalid: 'This reset link is invalid or has expired.',
+    resetLinkExpiredDetail:
+      'This link expired or was already used. Request a new link from the app, then open it right away on the same phone.',
     backToLogin: 'Back to sign in',
   },
   onboarding: {

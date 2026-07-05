@@ -51,6 +51,16 @@ export function getAuthErrorMessage(error: unknown, t: TranslateFn): string {
     return t('auth.requestTimeout');
   }
 
+  const lower = err.message?.toLowerCase() ?? '';
+  if (
+    lower.includes('expired') ||
+    lower.includes('invalid') ||
+    lower.includes('already been used') ||
+    lower.includes('code verifier')
+  ) {
+    return t('auth.resetLinkExpiredDetail');
+  }
+
   if (err.message === 'DEVICE_CLAIM_FAILED' || err.message?.includes('Failed to claim device')) {
     return t('auth.deviceClaimFailed');
   }

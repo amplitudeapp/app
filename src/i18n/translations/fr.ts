@@ -98,11 +98,17 @@ export const fr = {
     forgotPassword: 'Mot de passe oublié ?',
     forgotPasswordSentTitle: 'Email envoyé',
     forgotPasswordSentBody:
-      'Si un compte existe pour {{email}}, vous recevrez un lien pour réinitialiser votre mot de passe.',
+      'Un code à 6 chiffres a été envoyé à {{email}}. Saisissez-le dans l’app pour choisir un nouveau mot de passe.',
+    resetOtpLabel: 'Code reçu par email',
+    resetOtpSubtitle: 'Entrez le code envoyé à {{email}}, puis choisissez un nouveau mot de passe.',
+    resetOtpRequired: 'Entrez le code à 6 chiffres reçu par email.',
+    resetEnterCode: 'Saisir le code reçu',
     resetPasswordTitle: 'Nouveau mot de passe',
     resetPasswordSubtitle: 'Choisissez un nouveau mot de passe pour votre compte.',
     resetPasswordSave: 'Enregistrer le mot de passe',
     resetLinkInvalid: 'Ce lien de réinitialisation est invalide ou a expiré.',
+    resetLinkExpiredDetail:
+      'Ce lien a expiré ou a déjà été utilisé. Demandez un nouveau lien depuis l’app, puis ouvrez-le tout de suite sur le même téléphone.',
     backToLogin: 'Retour à la connexion',
   },
   onboarding: {

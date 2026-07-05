@@ -50,7 +50,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "build:ios": "eas build --profile production --platform ios",
+    "build:ios": "eas build --profile production --platform ios --auto-submit --non-interactive",
     "submit:ios": "eas submit --platform ios --latest",
     "supabase:login": "npx supabase@latest login",
     "supabase:deploy:auth": "npx supabase@latest functions deploy check-auth-email setup-initial-password --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv"

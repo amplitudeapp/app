@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getSupabase } from '../../src/lib/supabase';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../../src/components/ui/Button';
@@ -174,10 +174,10 @@ export default function LoginScreen() {
     setError('');
     try {
       await api.auth.requestPasswordReset(email.trim());
-      Alert.alert(
-        t('auth.forgotPasswordSentTitle'),
-        t('auth.forgotPasswordSentBody', { email: email.trim() })
-      );
+      router.push({
+        pathname: '/reset-password',
+        params: { email: email.trim(), mode: 'otp' },
+      });
     } catch (e) {
       setError(getAuthErrorMessage(e, t));
     } finally {

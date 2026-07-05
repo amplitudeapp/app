@@ -1,5 +1,5 @@
 import { getSupabase } from '../../lib/supabase';
-import { PASSWORD_RESET_REDIRECT } from '../../lib/authDeepLink';
+import { PASSWORD_RESET_REDIRECT, PASSWORD_RESET_WEB_REDIRECT } from '../../lib/authDeepLink';
 import { mapProfile } from '../../lib/mappers';
 import { AUTH_REQUEST_TIMEOUT_MS, withTimeout } from '../../lib/asyncTimeout';
 import { User, SubscriptionBilling } from '../../types';
@@ -267,7 +267,19 @@ export const supabaseAuth = {
     if (!sb) throw new Error('Supabase non configuré');
 
     const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: PASSWORD_RESET_REDIRECT,
+      redirectTo: PASSWORD_RESET_WEB_REDIRECT,
+    });
+    if (error) throw error;
+  },
+
+  async verifyRecoveryOtp(email: string, token: string): Promise<void> {
+    const sb = getSupabase();
+    if (!sb) throw new Error('Supabase non configuré');
+
+    const { error } = await sb.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: token.trim(),
+      type: 'recovery',
     });
     if (error) throw error;
   },

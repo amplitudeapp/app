@@ -118,6 +118,22 @@ export const api = {
       await supabaseAuth.requestPasswordReset(email);
     },
 
+    async verifyRecoveryOtp(email: string, token: string): Promise<void> {
+      assertSupabaseConfigured();
+      await supabaseAuth.verifyRecoveryOtp(email, token);
+    },
+
+    async completePasswordResetWithOtp(
+      email: string,
+      token: string,
+      newPassword: string
+    ): Promise<void> {
+      assertSupabaseConfigured();
+      await supabaseAuth.verifyRecoveryOtp(email, token);
+      await supabaseAuth.updatePassword(newPassword);
+      await supabaseAuth.logout();
+    },
+
     async deleteAccount(): Promise<void> {
       assertSupabaseConfigured();
       await deleteAccountService();

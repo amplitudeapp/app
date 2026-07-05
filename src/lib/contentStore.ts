@@ -32,6 +32,19 @@ const EMPTY_PROGRAM_SNAPSHOT: ListState<{ program?: Program; videos: Video[] }> 
   loading: false,
 };
 
+// Évite de relancer un fetch réseau à chaque montage d'écran quand le
+// stale-while-revalidate vient de tourner (ex: sheet ouverte/fermée en boucle).
+const MIN_BACKGROUND_REFRESH_INTERVAL_MS = 60 * 1000;
+const lastBackgroundRefreshAt = new Map<string, number>();
+
+function shouldBackgroundRefresh(key: string): boolean {
+  const now = Date.now();
+  const last = lastBackgroundRefreshAt.get(key) ?? 0;
+  if (now - last < MIN_BACKGROUND_REFRESH_INTERVAL_MS) return false;
+  lastBackgroundRefreshAt.set(key, now);
+  return true;
+}
+
 function notify(listeners: Set<() => void>) {
   listeners.forEach((listener) => listener());
 }
@@ -111,6 +124,11 @@ export async function loadMethods(): Promise<Method[]> {
   await hydrateMethodsFromDisk();
 
   if (methodsState.data.length > 0) {
+    // Stale-while-revalidate : on sert le cache disque tout de suite, mais on
+    // relance toujours un fetch réseau en tâche de fond pour que les mises à
+    // jour faites dans le SaaS finissent par apparaître (sinon le cache disque
+    // ne serait jamais invalidé et resterait figé jusqu'à réinstallation).
+    if (shouldBackgroundRefresh('methods')) void refreshMethods();
     return methodsState.data;
   }
 
@@ -176,6 +194,8 @@ export function getVideosSnapshot(): ListState<Video[]> {
 
 export async function loadVideos(): Promise<Video[]> {
   if (videosState.data.length > 0) {
+    // Stale-while-revalidate, même logique que loadMethods.
+    if (shouldBackgroundRefresh('videos:all')) void refreshVideos();
     return videosState.data;
   }
 
@@ -199,6 +219,30 @@ export async function loadVideos(): Promise<Video[]> {
       videosLoad = null;
       notify(videosListeners);
       return [];
+    });
+
+  return videosLoad;
+}
+
+export async function refreshVideos(): Promise<Video[]> {
+  invalidateContentCache('videos:all');
+  videosLoad = null;
+
+  if (videosState.data.length === 0) {
+    return loadVideos();
+  }
+
+  videosLoad = contentService
+    .getVideos()
+    .then((data) => {
+      videosState = { data, loading: false };
+      videosLoad = null;
+      notify(videosListeners);
+      return data;
+    })
+    .catch(() => {
+      videosLoad = null;
+      return videosState.data;
     });
 
   return videosLoad;
@@ -233,6 +277,8 @@ export async function loadProgramSessions(
 
   const cached = programStates.get(programId);
   if (cached?.data.program) {
+    // Stale-while-revalidate, même logique que loadMethods.
+    if (shouldBackgroundRefresh(`program-sessions:${programId}`)) void refreshProgramSessions(programId);
     return cached.data;
   }
 
@@ -257,6 +303,37 @@ export async function loadProgramSessions(
       programLoads.delete(programId);
       notify(getProgramListeners(programId));
       return { program: undefined, videos: [] };
+    });
+
+  programLoads.set(programId, load);
+  return load;
+}
+
+export async function refreshProgramSessions(
+  programId: string
+): Promise<{ program?: Program; videos: Video[] }> {
+  if (!programId) return { program: undefined, videos: [] };
+
+  invalidateContentCache(`program:${programId}`);
+  invalidateContentCache(`program-sessions:${programId}`);
+  programLoads.delete(programId);
+
+  const cached = programStates.get(programId);
+  if (!cached?.data.program) {
+    return loadProgramSessions(programId);
+  }
+
+  const load = contentService
+    .getProgramSessions(programId)
+    .then((result) => {
+      programStates.set(programId, { data: result, loading: false });
+      programLoads.delete(programId);
+      notify(getProgramListeners(programId));
+      return result;
+    })
+    .catch(() => {
+      programLoads.delete(programId);
+      return cached.data;
     });
 
   programLoads.set(programId, load);
@@ -292,6 +369,8 @@ export async function loadProgramsByMethod(methodId: string): Promise<Program[]>
 
   const cached = programsByMethodStates.get(methodId);
   if (cached && cached.data.length > 0) {
+    // Stale-while-revalidate, même logique que loadMethods.
+    if (shouldBackgroundRefresh(`programs:${methodId}`)) void refreshProgramsByMethod(methodId);
     return cached.data;
   }
 
