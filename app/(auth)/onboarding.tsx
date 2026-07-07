@@ -462,11 +462,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.04)',
   },
   levelCardSelected: {
-    borderColor: '#EEDC9A',
+    borderColor: '#E3D3A4',
     backgroundColor: 'rgba(238,220,154,0.12)',
   },
   levelTitle: { ...typography.label, color: '#FFFFFF', fontSize: 17, textAlign: 'center' },
-  levelTitleSelected: { color: '#EEDC9A', fontFamily: 'Satoshi-Bold' },
+  levelTitleSelected: { color: '#E3D3A4', fontFamily: 'Satoshi-Bold' },
   photoStep: { alignItems: 'center', gap: spacing.lg },
   skipPhotoBtn: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
   skipPhotoText: {

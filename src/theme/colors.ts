@@ -15,12 +15,12 @@ export const colorsDark = {
   textMuted: '#71717A',
   textInverse: '#0B0B0B',
 
-  accent: '#EEDC9A',
-  accentDark: '#D4C882',
-  accentSubtle: 'rgba(238, 220, 154, 0.14)',
-  accentGlow: 'rgba(238, 220, 154, 0.28)',
+  accent: '#E3D3A4',
+  accentDark: '#C9B98A',
+  accentSubtle: 'rgba(227, 211, 164, 0.14)',
+  accentGlow: 'rgba(227, 211, 164, 0.28)',
   /** Doré lisible pour texte/icônes/bordures (identique à accent en sombre, illisible en clair sinon) */
-  accentText: '#EEDC9A',
+  accentText: '#E3D3A4',
 
   coral: '#FF6B4A',
   coralSubtle: 'rgba(255, 107, 74, 0.15)',
@@ -33,33 +33,33 @@ export const colorsDark = {
   overlay: 'rgba(0, 0, 0, 0.65)',
   tabBar: '#1A1A1A',
   /** Bouton primaire (fond / texte) */
-  buttonPrimaryBg: '#EEDC9A',
+  buttonPrimaryBg: '#E3D3A4',
   buttonPrimaryText: '#0B0B0B',
   /** Bouton secondaire (fond) */
   buttonSecondaryBg: '#1F1F1F',
   /** Bouton secondaire (texte) */
   buttonSecondaryText: '#FFFFFF',
   /** Bouton tertiaire / ghost (texte) */
-  buttonTertiaryText: '#EEDC9A',
+  buttonTertiaryText: '#E3D3A4',
   /** Nav active (fond sombre subtil / icône+texte doré discret) */
-  navActiveBg: 'rgba(238, 220, 154, 0.16)',
-  navActiveContent: '#EEDC9A',
+  navActiveBg: 'rgba(227, 211, 164, 0.16)',
+  navActiveContent: '#E3D3A4',
   /** Segmented tab bar (container / pastille active) */
   tabBarContainerBg: '#171717',
   tabBarActivePillBg: '#2C2C2C',
   /** Badge icône listes (fond vert sombre / icône accent) */
   listIconBadgeBg: '#1B2A24',
-  listIconBadgeColor: '#EEDC9A',
+  listIconBadgeColor: '#E3D3A4',
   /** Bouton "play" sur les cards (fond / icône, ProgramCard) */
-  playButtonBg: '#EEDC9A',
+  playButtonBg: '#E3D3A4',
   playButtonIcon: '#FFFFFF',
   /** Icône paramètres (fond / icône) */
-  settingsIconBg: 'rgba(238, 220, 154, 0.14)',
-  settingsIconColor: '#EEDC9A',
+  settingsIconBg: 'rgba(227, 211, 164, 0.14)',
+  settingsIconColor: '#E3D3A4',
   /** Bouton retour flottant sur photo (cover programme/méthode) */
   mediaBackButtonBg: 'rgba(0, 0, 0, 0.65)',
   /** Toggle "Voir les consignes" (training complémentaire) — jaune en sombre */
-  descriptionToggleColor: '#EEDC9A',
+  descriptionToggleColor: '#E3D3A4',
   white: '#FFFFFF',
   gradientFade: 'rgba(11, 11, 11, 0.95)',
   gradientFadeMid: 'rgba(11, 11, 11, 0.6)',

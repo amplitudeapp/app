@@ -46,6 +46,6 @@ function baseShadows(accentShadowColor: string, accentOpacity = 0.35) {
 }
 
 /** Halo accent */
-export const shadowsDark = baseShadows('#EEDC9A', 0.32);
+export const shadowsDark = baseShadows('#E3D3A4', 0.32);
 
 export type AppShadows = typeof shadowsDark;

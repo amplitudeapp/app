@@ -14,7 +14,7 @@ import { useTranslation } from '../../src/context/LocaleContext';
 
 const SHEET_BG = '#0B0B0B';
 /** Écran toujours sombre — accent aligné sur la marque */
-const WELCOME_ACCENT = '#EEDC9A';
+const WELCOME_ACCENT = '#E3D3A4';
 const WELCOME_ACCENT_TEXT = '#0A0A0A';
 
 export default function WelcomeScreen() {
