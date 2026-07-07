@@ -71,6 +71,119 @@ async function resolveDbStripeProduct(
   return byStripeId;
 }
 
+/** Accès à vie déjà enregistré en base (utile si Stripe ne renvoie plus la session checkout). */
+export async function hasLifetimeAccessInDb(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<boolean> {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('subscription_status, subscription_plan')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (
+    profile?.subscription_plan === 'lifetime' &&
+    (profile.subscription_status === 'active' || profile.subscription_status === 'trial')
+  ) {
+    return true;
+  }
+
+  const { data: lifetimeRows } = await supabase
+    .from('subscriptions')
+    .select('id, stripe_products(billing_type)')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .is('stripe_subscription_id', null)
+    .is('expires_at', null);
+
+  return (lifetimeRows ?? []).some((row) => {
+    const linked = row.stripe_products as { billing_type?: string } | { billing_type?: string }[] | null;
+    const product = Array.isArray(linked) ? linked[0] : linked;
+    return product?.billing_type === 'lifetime' || product?.billing_type == null;
+  });
+}
+
+async function restoreLifetimeFromDb(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<void> {
+  await supabase
+    .from('profiles')
+    .update({
+      subscription_status: 'active',
+      subscription_expires_at: null,
+      subscription_plan: 'lifetime',
+      stripe_subscription_id: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+}
+
+/** Recalcule le statut premium : à vie prioritaire, puis abonnement récurrent actif. */
+export async function reconcileProfileSubscription(
+  supabase: SupabaseClient,
+  stripe: Stripe,
+  userId: string,
+  customerId: string | null,
+  email?: string | null
+): Promise<{ active: boolean; status: string; plan?: string }> {
+  if (customerId || email) {
+    const lifetimeSession = await findLifetimeCheckoutSession(stripe, customerId, email);
+    if (lifetimeSession) {
+      const resolvedCustomerId =
+        customerId ??
+        (typeof lifetimeSession.customer === 'string'
+          ? lifetimeSession.customer
+          : lifetimeSession.customer?.id ?? null);
+      await syncLifetimePurchaseProfile(
+        supabase,
+        stripe,
+        userId,
+        resolvedCustomerId,
+        lifetimeSession
+      );
+      return { active: true, status: 'active', plan: 'lifetime' };
+    }
+
+    const resolvedCustomerId =
+      customerId ?? (email ? await resolveStripeCustomerId(stripe, supabase, userId, email) : null);
+
+    if (resolvedCustomerId) {
+      const subscription = await findPremiumSubscription(stripe, resolvedCustomerId);
+      if (subscription) {
+        await syncSubscriptionProfile(
+          supabase,
+          stripe,
+          userId,
+          subscription.id,
+          resolvedCustomerId
+        );
+        const status = subscription.status === 'trialing' ? 'trial' : 'active';
+        return { active: true, status };
+      }
+    }
+  }
+
+  if (await hasLifetimeAccessInDb(supabase, userId)) {
+    await restoreLifetimeFromDb(supabase, userId);
+    return { active: true, status: 'active', plan: 'lifetime' };
+  }
+
+  await supabase
+    .from('profiles')
+    .update({
+      subscription_status: 'none',
+      subscription_expires_at: null,
+      subscription_plan: null,
+      stripe_subscription_id: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+
+  return { active: false, status: 'none' };
+}
+
 export async function syncSubscriptionProfile(
   supabase: SupabaseClient,
   stripe: Stripe,
@@ -80,6 +193,26 @@ export async function syncSubscriptionProfile(
   options?: { notifyAdmin?: boolean; encryptionKey?: string | null }
 ) {
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const resolvedCustomerId =
+    customerId ??
+    (typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id ?? null);
+
+  if (subscription.status !== 'active' && subscription.status !== 'trialing') {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('email')
+      .eq('id', userId)
+      .maybeSingle();
+    await reconcileProfileSubscription(
+      supabase,
+      stripe,
+      userId,
+      resolvedCustomerId,
+      profile?.email
+    );
+    return;
+  }
+
   const item = subscription.items.data[0];
   const periodEnd = subscription.current_period_end ?? item?.current_period_end ?? null;
   const expiresAt = periodEnd ? new Date(periodEnd * 1000).toISOString() : null;
@@ -115,10 +248,6 @@ export async function syncSubscriptionProfile(
   if (profileError) {
     console.error('[stripe] profile update failed:', profileError.message, payload);
     throw new Error(`profile update: ${profileError.message}`);
-  }
-
-  if (subscription.status !== 'active' && subscription.status !== 'trialing') {
-    return;
   }
 
   const { error: subError } = await supabase.from('subscriptions').upsert(
@@ -178,12 +307,18 @@ export async function syncLifetimePurchaseProfile(
       : null;
 
   const dbProduct = await resolveDbStripeProduct(supabase, stripeProductRef, session.metadata?.stripe_product_id);
+  const isOneTimePrice =
+    price && typeof price !== 'string' && price.type === 'one_time';
+  const subscriptionPlan =
+    dbProduct?.billing_type === 'lifetime' || isOneTimePrice
+      ? 'lifetime'
+      : dbProduct?.billing_type ?? 'lifetime';
 
   const payload: Record<string, unknown> = {
     stripe_subscription_id: null,
     subscription_status: 'active',
     subscription_expires_at: null,
-    subscription_plan: dbProduct?.billing_type ?? 'lifetime',
+    subscription_plan: subscriptionPlan,
     updated_at: new Date().toISOString(),
   };
   if (customerId) payload.stripe_customer_id = customerId;
@@ -281,15 +416,31 @@ export async function findPremiumSubscription(
 
 export async function findLifetimeCheckoutSession(
   stripe: Stripe,
-  customerId: string
+  customerId: string | null,
+  email?: string | null
 ): Promise<Stripe.Checkout.Session | null> {
-  const sessions = await stripe.checkout.sessions.list({
-    customer: customerId,
-    limit: 20,
-    status: 'complete',
-  });
+  const customerIds = new Set<string>();
+  if (customerId) customerIds.add(customerId);
 
-  const paidPayments = sessions.data
+  if (email) {
+    const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
+    for (const customer of customers.data) {
+      customerIds.add(customer.id);
+    }
+  }
+
+  const candidates: Stripe.Checkout.Session[] = [];
+
+  for (const id of customerIds) {
+    const sessions = await stripe.checkout.sessions.list({
+      customer: id,
+      limit: 100,
+      status: 'complete',
+    });
+    candidates.push(...sessions.data);
+  }
+
+  const paidPayments = candidates
     .filter((session) => session.mode === 'payment' && session.payment_status === 'paid')
     .sort((a, b) => b.created - a.created);
 

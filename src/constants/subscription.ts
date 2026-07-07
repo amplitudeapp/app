@@ -1,11 +1,7 @@
-const PREMIUM_ENTRY_PRICE_ANNUAL = 298;
-const PREMIUM_PRO_PRICE_ANNUAL = 498;
-const PREMIUM_MAX_PRICE_LIFETIME = 998;
-
 export const SUBSCRIPTION_OFFERS = [
-  { id: 'amplitude', name: 'Amplitude', price: PREMIUM_ENTRY_PRICE_ANNUAL, billing: 'annual' as const },
-  { id: 'pro', name: 'Amplitude Pro', price: PREMIUM_PRO_PRICE_ANNUAL, billing: 'annual' as const },
-  { id: 'max', name: 'Amplitude Max', price: PREMIUM_MAX_PRICE_LIFETIME, billing: 'lifetime' as const },
+  { id: 'amplitude', name: 'Amplitude', billing: 'annual' as const },
+  { id: 'pro', name: 'Amplitude Pro', billing: 'annual' as const },
+  { id: 'max', name: 'Amplitude Max', billing: 'lifetime' as const },
 ] as const;
 
 export function isPremiumActive(

@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import * as Linking from 'expo-linking';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../src/components/ui/Button';
@@ -8,132 +7,46 @@ import { TextField } from '../src/components/ui/TextField';
 import { AuthFormLayout } from '../src/components/auth/AuthFormLayout';
 import { getAuthErrorMessage } from '../src/lib/authErrors';
 import { api } from '../src/services/api/client';
-import {
-  handleSupabaseAuthDeepLink,
-  isAuthRecoveryUrl,
-  subscribeToAuthDeepLinks,
-} from '../src/lib/authDeepLink';
-import { getSupabase } from '../src/lib/supabase';
 import { spacing, radius, typography } from '../src/theme';
 import { AppColors, colorsDark } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
 import { shadowsDark } from '../src/theme/shadows';
 import { useTranslation } from '../src/context/LocaleContext';
-import { BRAND_ACCENT } from '../src/theme/brand';
 
 const MIN_PASSWORD_LENGTH = 6;
-const RECOVERY_WAIT_MS = 10_000;
 const authColors = colorsDark;
 const authShadows = shadowsDark;
 const styles = createStyles(authColors, authShadows);
 
-type ScreenState = 'loading' | 'otp' | 'form' | 'invalid';
-
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { email: emailParam, mode } = useLocalSearchParams<{
-    email?: string;
-    mode?: string;
-  }>();
+  const { email: emailParam } = useLocalSearchParams<{ email?: string }>();
   const emailFromRoute = typeof emailParam === 'string' ? emailParam.trim() : '';
-  const otpMode = mode === 'otp' && Boolean(emailFromRoute);
 
-  const [screenState, setScreenState] = useState<ScreenState>(otpMode ? 'otp' : 'loading');
+  const [resetEmail, setResetEmail] = useState(emailFromRoute);
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const recoveryReady = useRef(false);
-  const processingUrl = useRef(false);
-
-  const markRecoveryReady = useCallback(() => {
-    if (recoveryReady.current) return;
-    recoveryReady.current = true;
-    setScreenState('form');
-  }, []);
-
-  const processAuthUrl = useCallback(
-    async (url?: string | null) => {
-      if (!url || !isAuthRecoveryUrl(url)) return;
-      if (recoveryReady.current) return;
-
-      processingUrl.current = true;
-      try {
-        const result = await handleSupabaseAuthDeepLink(url);
-        if (result === 'recovery' || result === 'session') {
-          markRecoveryReady();
-        }
-      } catch (e) {
-        if (recoveryReady.current) return;
-        const hasSession = Boolean(await getSupabase()?.auth.getSession().then((r) => r.data.session));
-        if (hasSession) {
-          markRecoveryReady();
-          return;
-        }
-        if (otpMode) {
-          setError(getAuthErrorMessage(e, t));
-          return;
-        }
-        setError(getAuthErrorMessage(e, t));
-        setScreenState('invalid');
-        recoveryReady.current = true;
-      } finally {
-        processingUrl.current = false;
-      }
-    },
-    [markRecoveryReady, otpMode, t]
-  );
 
   useEffect(() => {
-    if (otpMode) return;
-
-    const sb = getSupabase();
-    if (!sb) {
-      setScreenState('invalid');
-      return;
+    if (emailFromRoute) {
+      setResetEmail(emailFromRoute);
     }
-
-    const { data: { subscription } } = sb.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' && session) {
-        markRecoveryReady();
-      }
-    });
-
-    void Linking.getInitialURL().then(processAuthUrl);
-    const unsubscribeLinking = subscribeToAuthDeepLinks((url) => {
-      void processAuthUrl(url);
-    });
-
-    const settleTimer = setTimeout(() => {
-      if (recoveryReady.current || processingUrl.current) return;
-
-      void sb.auth.getSession().then(({ data: { session } }) => {
-        if (recoveryReady.current || processingUrl.current) return;
-        if (session) {
-          markRecoveryReady();
-          return;
-        }
-        if (emailFromRoute) {
-          setScreenState('otp');
-          return;
-        }
-        setScreenState('invalid');
-        recoveryReady.current = true;
-      });
-    }, RECOVERY_WAIT_MS);
-
-    return () => {
-      subscription.unsubscribe();
-      unsubscribeLinking();
-      clearTimeout(settleTimer);
-    };
-  }, [emailFromRoute, markRecoveryReady, otpMode, processAuthUrl]);
+  }, [emailFromRoute]);
 
   const handleSavePassword = async () => {
-    if (!password || !confirmPassword) {
+    const email = resetEmail.trim().toLowerCase();
+    const code = otpCode.trim();
+
+    if (!email || !code || !password || !confirmPassword) {
       setError(t('auth.fillAllFields'));
+      return;
+    }
+    if (code.length < 6) {
+      setError(t('auth.resetOtpRequired'));
       return;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -148,23 +61,7 @@ export default function ResetPasswordScreen() {
     setLoading(true);
     setError('');
     try {
-      if (screenState === 'otp') {
-        if (!emailFromRoute) {
-          setError(t('auth.emailRequired'));
-          return;
-        }
-        const code = otpCode.trim();
-        if (code.length < 6) {
-          setError(t('auth.resetOtpRequired'));
-          return;
-        }
-        await api.auth.completePasswordResetWithOtp(emailFromRoute, code, password);
-        router.replace('/(auth)/login');
-        return;
-      }
-
-      await api.auth.updatePassword(password);
-      await api.auth.logout();
+      await api.auth.completePasswordResetWithOtp(email, code, password);
       router.replace('/(auth)/login');
     } catch (e) {
       setError(getAuthErrorMessage(e, t));
@@ -173,51 +70,9 @@ export default function ResetPasswordScreen() {
     }
   };
 
-  if (screenState === 'loading') {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={BRAND_ACCENT} />
-      </View>
-    );
-  }
-
-  if (screenState === 'invalid') {
-    return (
-      <AuthFormLayout
-        footer={
-          <>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            {emailFromRoute ? (
-              <Button
-                title={t('auth.resetEnterCode')}
-                onPress={() => {
-                  setError('');
-                  recoveryReady.current = false;
-                  setScreenState('otp');
-                }}
-                fullWidth
-              />
-            ) : null}
-            <Button
-              title={t('auth.backToLogin')}
-              onPress={() => router.replace('/(auth)/login')}
-              fullWidth
-            />
-          </>
-        }
-      >
-        <Text style={styles.title} accessibilityRole="header">
-          {t('auth.resetPasswordTitle')}
-        </Text>
-        <Text style={styles.subtitle}>{t('auth.resetLinkInvalid')}</Text>
-      </AuthFormLayout>
-    );
-  }
-
-  const subtitle =
-    screenState === 'otp'
-      ? t('auth.resetOtpSubtitle', { email: emailFromRoute })
-      : t('auth.resetPasswordSubtitle');
+  const subtitle = resetEmail
+    ? t('auth.resetOtpSubtitle', { email: resetEmail })
+    : t('auth.resetOtpSubtitleNoEmail');
 
   return (
     <AuthFormLayout
@@ -247,20 +102,30 @@ export default function ResetPasswordScreen() {
         {t('auth.resetPasswordTitle')}
       </Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
+      <Text style={styles.hint}>{t('auth.resetOtpInstructions')}</Text>
 
       <View style={styles.form}>
-        {screenState === 'otp' ? (
-          <TextField
-            label={t('auth.resetOtpLabel')}
-            icon="key-outline"
-            value={otpCode}
-            onChangeText={setOtpCode}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            placeholder="123456"
-            maxLength={6}
-          />
-        ) : null}
+        <TextField
+          label={t('auth.email')}
+          icon="mail-outline"
+          value={resetEmail}
+          onChangeText={setResetEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          placeholder={t('auth.emailPlaceholder')}
+          editable={!emailFromRoute}
+        />
+        <TextField
+          label={t('auth.resetOtpLabel')}
+          icon="key-outline"
+          value={otpCode}
+          onChangeText={setOtpCode}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          placeholder="123456"
+          maxLength={8}
+        />
         <TextField
           label={t('auth.password')}
           icon="lock-closed-outline"
@@ -286,12 +151,6 @@ export default function ResetPasswordScreen() {
 
 function createStyles(colors: AppColors, shadows: AppShadows) {
   return StyleSheet.create({
-    centered: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.background,
-    },
     back: { marginBottom: spacing.xl },
     backCircle: {
       width: 48,
@@ -307,8 +166,14 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       ...typography.body,
       color: colors.textSecondary,
       marginTop: spacing.xs,
-      marginBottom: spacing.xl,
+      marginBottom: spacing.sm,
       lineHeight: 24,
+    },
+    hint: {
+      ...typography.bodySmall,
+      color: colors.textMuted,
+      marginBottom: spacing.xl,
+      lineHeight: 20,
     },
     form: { gap: spacing.xs },
     error: {

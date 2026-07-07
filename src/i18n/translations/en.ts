@@ -1,8 +1,8 @@
 export const en = {
   access: {
-    expiredTitle: 'No active subscription',
+    expiredTitle: 'No active access',
     expiredBody:
-      'We can’t find an active subscription for this account. If you just paid, wait a minute and try again.',
+      'We couldn’t find active access for this account. If your access was just activated, wait a moment and try again.',
     retryCta: 'Try again',
   },
   common: {
@@ -30,34 +30,23 @@ export const en = {
   welcome: {
     tagline: 'Your premium\nflexibility method.',
     subtitle: 'A fitness approach to flexibility.\nLess training. More results.',
-    start: 'Create an account',
     login: 'Log in',
   },
-  launch: {
-    welcome: 'Welcome',
-  },
   auth: {
-    welcomeBack: 'Welcome back',
-    loginSubtitle: 'Pick up where you left off.',
     login: 'Log in',
     loginTitle: 'Log in',
     loginEmailSubtitle: 'Enter your email address to continue.',
     loginPasswordTitle: 'Password',
     loginPasswordSubtitle: 'Enter the password for {{email}}.',
     loginSetupTitle: 'Create your password',
-    loginSetupSubtitle:
-      'Your subscription is active for {{email}}. Choose a password to access the app.',
+    loginSetupSubtitle: 'Choose a password to access the app with {{email}}.',
     continue: 'Continue',
     createPasswordAndLogin: 'Create my password',
     accountNotFound: 'No account found with this email.',
     noAccountTitle: 'No account found',
     passwordAlreadySet: 'A password is already set for this account. Sign in with your password.',
-    noActiveSubscription: 'No active subscription is linked to this email.',
-    registerTitle: 'Create an account',
-    registerSubtitle: 'Join Amplitude.',
-    registerPricing: 'From €298/year',
-    createAccount: 'Create my account',
-    registerCreating: 'Creating your account…',
+    noActiveSubscription: 'No active access is linked to this email.',
+    memberAccessBody: 'Sign in with the email on your Amplitude account to access the app.',
     email: 'Email',
     password: 'Password',
     firstName: 'First name',
@@ -96,11 +85,12 @@ export const en = {
     emailTypoTitle: 'Check your email',
     emailTypoBody: 'Did you mean {{suggestion}}?',
     forgotPassword: 'Forgot password?',
-    forgotPasswordSentTitle: 'Email sent',
-    forgotPasswordSentBody:
-      'A 6-digit code was sent to {{email}}. Enter it in the app to choose a new password.',
     resetOtpLabel: 'Code from email',
     resetOtpSubtitle: 'Enter the code sent to {{email}}, then choose a new password.',
+    resetOtpSubtitleNoEmail:
+      'Enter your email and the 6-digit code from your email, then choose a new password.',
+    resetOtpInstructions:
+      'Open the “Reset your password” email and copy the 6-digit code. Do not click a link.',
     resetOtpRequired: 'Enter the 6-digit code from your email.',
     resetEnterCode: 'Enter code manually',
     resetPasswordTitle: 'New password',
@@ -108,7 +98,7 @@ export const en = {
     resetPasswordSave: 'Save password',
     resetLinkInvalid: 'This reset link is invalid or has expired.',
     resetLinkExpiredDetail:
-      'This link expired or was already used. Request a new link from the app, then open it right away on the same phone.',
+      'This link expired or was already used. Request a new code from the app (Forgot password), then enter it on this screen.',
     backToLogin: 'Back to sign in',
   },
   onboarding: {
@@ -158,11 +148,6 @@ export const en = {
     seeAllActive: 'See all',
     sessionLogged: ', session logged',
     noSessionDay: 'No session logged on this day.',
-    freeCourse: 'Free class',
-    noSubscription: 'No subscription',
-    chooseMethodLater: 'Choose your method later',
-    chooseMethodLaterDesc: 'Go to the Methods tab when you are ready to structure your training.',
-    exploreMethods: 'Explore methods',
     thisWeek: 'This week',
     maxSessions: '3 sessions max',
     noActiveMethod: 'No active method',
@@ -196,7 +181,6 @@ export const en = {
     backLabel: 'Programs',
     start: 'Start',
     stopProgram: 'Stop program',
-    unlockPremium: 'Unlock with Premium',
     tabs: {
       all: 'All',
       inProgress: 'In progress',
@@ -269,9 +253,6 @@ export const en = {
     photoLatest: 'Latest photo',
     photoTapToView: 'Tap to enlarge',
     noPhotosInPeriod: 'No photos in this period.',
-    statsPremiumTitle: 'Photo measurements are for subscribers',
-    statsPremiumSub:
-      'Track your angles, charts and photo history with an Amplitude subscription.',
     measureSheet: {
       title: 'New measurement',
       subtitle: 'Choose a method, then add a photo.',
@@ -334,10 +315,7 @@ export const en = {
     noComments: 'No comments yet.',
   },
   profile: {
-    subscription: 'Subscription',
-    library: 'Library',
     settings: 'Settings',
-    upgradePremium: 'Upgrade to Premium',
     logout: 'Sign out',
   },
   settings: {
@@ -391,8 +369,6 @@ export const en = {
     programUpdatesSub: 'New methods and programs (Premium)',
     methodReminders: 'Continue my method',
     methodRemindersSub: 'Reminder after several inactive days',
-    premiumPrompts: 'Discover Premium',
-    premiumPromptsSub: 'Reminders for free accounts',
     notificationsSection: 'Notifications',
     notifSaveError: 'Could not save your notification preferences.',
     saveProfile: 'Save profile',
@@ -410,77 +386,6 @@ export const en = {
     deleteAccountConfirmButton: 'Delete permanently',
     deleteAccountSuccess: 'Your account has been deleted.',
     deleteAccountError: 'Could not delete your account. Try again or contact support.',
-  },
-  subscription: {
-    title: 'Amplitude',
-    subtitle: 'A premium training method. Not a video library.',
-    active: 'Active subscription',
-    activeWithPlan: '{{plan}} · active',
-    yourPlan: 'Your plan',
-    fromAnnual: '/ year · from',
-    perYear: '/ year',
-    perLifetime: 'lifetime',
-    offersHint: '3 plans: Amplitude, Pro and Max',
-    launchPromo: 'Code LANCEMENT: 50% off at checkout',
-    noCommitment: 'Annual billing · cancel at renewal',
-    perMonthNoCommit: '/ year · from',
-    welcome: 'Welcome',
-    welcomeBody: 'Your access is active. Enjoy your training.',
-    paymentFailed: 'Payment failed.',
-    restored: 'Restored',
-    restoredBody: 'Your subscription has been restored.',
-    noneFound: 'No subscription',
-    noneFoundBody: 'No purchase found.',
-    subscribe: 'Choose a plan',
-    restore: 'Restore purchases',
-    manage: 'Manage subscription',
-    manageHint: 'Cancel or update your payment via the secure Stripe portal.',
-    manageUnavailable:
-      'Management portal unavailable. Ensure the Stripe customer portal is enabled, then try again.',
-    upgrade: 'View plans',
-    later: 'Not now',
-    legal:
-      'Secure payment via Stripe. Annual subscriptions renew automatically unless cancelled before the end of the period.',
-    paymentPendingTitle: 'Payment received',
-    paymentPendingBody:
-      'Your subscription will activate shortly. If needed, close and reopen the app.',
-    paymentLoginCta: 'Sign in to access',
-    paymentLoginBody:
-      'Your payment is recorded. Sign in with the same email to unlock your premium access.',
-    paymentCancelledTitle: 'Payment cancelled',
-    paymentCancelledBody: 'You can try again anytime from the app.',
-    backToApp: 'Back to app',
-    features: [
-      'Access to all signature methods',
-      'New videos every month',
-      'Premium guided classes + complementary trainings',
-      'Progress tracking & unlimited measurements',
-      'Calendar & personalized reminders',
-      'Private community',
-      'Apple Health & Google Fit sync',
-    ],
-    prompts: {
-      onboarding: {
-        title: 'Amplitude',
-        subtitle: 'Unlock all methods, trainings and full progress tracking.',
-      },
-      program: {
-        title: 'Subscribers only',
-        subtitle: 'This method is part of the Amplitude offer. A clear method, not a library.',
-      },
-      session: {
-        title: 'Keep progressing',
-        subtitle: 'Subscribe to log sessions and track your results.',
-      },
-      home: {
-        title: 'Amplitude',
-        subtitle: 'Less training. More results. The full method awaits.',
-      },
-      community: {
-        title: 'Join the community',
-        subtitle: 'Share your progress and connect with Amplitude members.',
-      },
-    },
   },
   workout: {
     exerciseProgress: '{{current}} / {{total}}',

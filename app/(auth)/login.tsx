@@ -170,13 +170,23 @@ export default function LoginScreen() {
   };
 
   const handleForgotPassword = async () => {
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed) {
+      setError(t('auth.emailRequired'));
+      return;
+    }
+    if (!isValidEmail(trimmed)) {
+      setError(t('auth.invalidEmail'));
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
-      await api.auth.requestPasswordReset(email.trim());
+      await api.auth.requestPasswordReset(trimmed);
       router.push({
         pathname: '/reset-password',
-        params: { email: email.trim(), mode: 'otp' },
+        params: { email: trimmed },
       });
     } catch (e) {
       setError(getAuthErrorMessage(e, t));
@@ -199,7 +209,7 @@ export default function LoginScreen() {
   const subtitle =
     step === 'email'
       ? paymentFromWeb
-        ? t('subscription.paymentLoginBody')
+        ? t('auth.memberAccessBody')
         : t('auth.loginEmailSubtitle')
       : step === 'password'
         ? t('auth.loginPasswordSubtitle', { email: email.trim() })
@@ -247,16 +257,25 @@ export default function LoginScreen() {
 
       <View style={styles.form}>
         {step === 'email' ? (
-          <TextField
-            label={t('auth.email')}
-            icon="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            placeholder={t('auth.emailPlaceholder')}
-          />
+          <>
+            <TextField
+              label={t('auth.email')}
+              icon="mail-outline"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              placeholder={t('auth.emailPlaceholder')}
+            />
+            <TouchableOpacity
+              onPress={handleForgotPassword}
+              style={styles.forgotLink}
+              disabled={loading || !email.trim()}
+            >
+              <Text style={styles.forgotLinkText}>{t('auth.forgotPassword')}</Text>
+            </TouchableOpacity>
+          </>
         ) : null}
 
         {step === 'password' ? (

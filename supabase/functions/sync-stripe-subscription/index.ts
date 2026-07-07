@@ -5,13 +5,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import { getPublishableKey, getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
 import {
   activateCheckoutSession,
-  findLifetimeCheckoutSession,
-  findPremiumSubscription,
   getStripeClient,
+  reconcileProfileSubscription,
   resolveStripeCustomerId,
   stripeCorsHeaders,
-  syncLifetimePurchaseProfile,
-  syncSubscriptionProfile,
 } from '../_shared/stripeSubscription.ts';
 import { isPremiumProfile } from '../_shared/stripeUser.ts';
 
@@ -109,51 +106,16 @@ Deno.serve(async (req) => {
     }
 
     const customerId = await resolveStripeCustomerId(stripe, supabase, userId, userEmail);
-    if (!customerId) {
-      return new Response(
-        JSON.stringify({
-          active: profilePremium,
-          status: profile?.subscription_status ?? 'none',
-        }),
-        { headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const subscription = await findPremiumSubscription(stripe, customerId);
-    if (subscription) {
-      await syncSubscriptionProfile(supabase, stripe, userId, subscription.id, customerId);
-      const status = subscription.status === 'trialing' ? 'trial' : 'active';
-      return new Response(JSON.stringify({ active: true, status }), {
-        headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    const lifetimeSession = await findLifetimeCheckoutSession(stripe, customerId);
-    if (lifetimeSession) {
-      await syncLifetimePurchaseProfile(supabase, stripe, userId, customerId, lifetimeSession);
-      return new Response(JSON.stringify({ active: true, status: 'active', plan: 'lifetime' }), {
-        headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Ne jamais effacer un abonnement actif : le webhook peut être en retard.
-    if (profilePremium) {
-      return new Response(
-        JSON.stringify({
-          active: true,
-          status: profile.subscription_status ?? 'active',
-        }),
-        { headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    return new Response(
-      JSON.stringify({
-        active: false,
-        status: profile?.subscription_status ?? 'none',
-      }),
-      { headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' } }
+    const reconciled = await reconcileProfileSubscription(
+      supabase,
+      stripe,
+      userId,
+      customerId,
+      userEmail
     );
+    return new Response(JSON.stringify(reconciled), {
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
   } catch (error) {
     console.error('[sync-stripe-subscription]', error);
     return new Response(JSON.stringify({ error: String(error) }), {

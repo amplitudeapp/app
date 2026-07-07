@@ -51,6 +51,14 @@ export function getAuthErrorMessage(error: unknown, t: TranslateFn): string {
     return t('auth.requestTimeout');
   }
 
+  if (err.message === 'Password too short') {
+    return t('auth.passwordMin', { count: 6 });
+  }
+
+  if (err.message === 'Could not set password' || err.message === 'Could not reset password') {
+    return t('auth.genericError');
+  }
+
   const lower = err.message?.toLowerCase() ?? '';
   if (
     lower.includes('expired') ||

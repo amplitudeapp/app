@@ -59,17 +59,6 @@ export function getProgressPeriods(locale: AppLocale): { key: string; label: str
   ];
 }
 
-export function getSubscriptionFeatures(locale: AppLocale): readonly string[] {
-  return translations[locale].subscription.features;
-}
-
-export function getPremiumPromptCopy(
-  locale: AppLocale,
-  reason: 'onboarding' | 'program' | 'session' | 'home' | 'community'
-): { title: string; subtitle: string } {
-  return translations[locale].subscription.prompts[reason];
-}
-
 export function getOnboardingSteps(locale: AppLocale) {
   const o = translations[locale].onboarding;
   return [

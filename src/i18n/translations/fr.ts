@@ -1,8 +1,8 @@
 export const fr = {
   access: {
-    expiredTitle: 'Aucun abonnement actif',
+    expiredTitle: 'Accès inactif',
     expiredBody:
-      'Nous ne trouvons pas d’abonnement actif pour ce compte. Si vous venez de payer, patientez une minute et réessayez.',
+      'Nous ne trouvons pas d’accès actif pour ce compte. Si votre accès vient d’être activé, patientez un instant puis réessayez.',
     retryCta: 'Réessayer',
   },
   common: {
@@ -30,34 +30,23 @@ export const fr = {
   welcome: {
     tagline: 'Votre méthode de\nsouplesse premium.',
     subtitle: "Une approche fitness de la souplesse.\nMoins d'entraînement. Plus de résultats.",
-    start: 'Créer un compte',
     login: 'Se connecter',
   },
-  launch: {
-    welcome: 'Bienvenue',
-  },
   auth: {
-    welcomeBack: 'Bon retour',
-    loginSubtitle: 'Reprenez votre progression.',
     login: 'Se connecter',
     loginTitle: 'Se connecter',
     loginEmailSubtitle: 'Entrez votre adresse email pour continuer.',
     loginPasswordTitle: 'Mot de passe',
     loginPasswordSubtitle: 'Entrez le mot de passe associé à {{email}}.',
     loginSetupTitle: 'Créez votre mot de passe',
-    loginSetupSubtitle:
-      'Votre abonnement est actif pour {{email}}. Choisissez un mot de passe pour accéder à l’app.',
+    loginSetupSubtitle: 'Choisissez un mot de passe pour accéder à l’app avec {{email}}.',
     continue: 'Continuer',
     createPasswordAndLogin: 'Créer mon mot de passe',
     accountNotFound: 'Aucun compte trouvé avec cet email.',
     noAccountTitle: 'Aucun compte trouvé',
     passwordAlreadySet: 'Un mot de passe est déjà défini pour ce compte. Connectez-vous avec votre mot de passe.',
-    noActiveSubscription: 'Aucun abonnement actif n’est lié à cet email.',
-    registerTitle: 'Créer un compte',
-    registerSubtitle: 'Rejoignez Amplitude.',
-    registerPricing: 'À partir de 298 €/an',
-    createAccount: 'Créer mon compte',
-    registerCreating: 'Création du compte…',
+    noActiveSubscription: 'Aucun accès actif n’est lié à cet email.',
+    memberAccessBody: 'Connectez-vous avec l’email de votre compte Amplitude pour accéder à l’app.',
     email: 'Email',
     password: 'Mot de passe',
     firstName: 'Prénom',
@@ -96,11 +85,12 @@ export const fr = {
     emailTypoTitle: 'Vérifiez votre email',
     emailTypoBody: 'Vouliez-vous écrire {{suggestion}} ?',
     forgotPassword: 'Mot de passe oublié ?',
-    forgotPasswordSentTitle: 'Email envoyé',
-    forgotPasswordSentBody:
-      'Un code à 6 chiffres a été envoyé à {{email}}. Saisissez-le dans l’app pour choisir un nouveau mot de passe.',
     resetOtpLabel: 'Code reçu par email',
     resetOtpSubtitle: 'Entrez le code envoyé à {{email}}, puis choisissez un nouveau mot de passe.',
+    resetOtpSubtitleNoEmail:
+      'Entrez votre email et le code à 6 chiffres reçu par email, puis choisissez un nouveau mot de passe.',
+    resetOtpInstructions:
+      'Ouvrez l’email « Réinitialiser votre mot de passe » et copiez le code à 6 chiffres. Ne cliquez pas sur un lien.',
     resetOtpRequired: 'Entrez le code à 6 chiffres reçu par email.',
     resetEnterCode: 'Saisir le code reçu',
     resetPasswordTitle: 'Nouveau mot de passe',
@@ -108,7 +98,7 @@ export const fr = {
     resetPasswordSave: 'Enregistrer le mot de passe',
     resetLinkInvalid: 'Ce lien de réinitialisation est invalide ou a expiré.',
     resetLinkExpiredDetail:
-      'Ce lien a expiré ou a déjà été utilisé. Demandez un nouveau lien depuis l’app, puis ouvrez-le tout de suite sur le même téléphone.',
+      'Ce lien a expiré ou a déjà été utilisé. Demandez un nouveau code depuis l’app (Mot de passe oublié), puis saisissez-le sur cet écran.',
     backToLogin: 'Retour à la connexion',
   },
   onboarding: {
@@ -159,11 +149,6 @@ export const fr = {
     seeAllActive: 'Voir tout',
     sessionLogged: ', séance enregistrée',
     noSessionDay: 'Aucune séance enregistrée ce jour-là.',
-    freeCourse: 'Cours offert',
-    noSubscription: 'Sans abonnement',
-    chooseMethodLater: 'Choisissez votre méthode plus tard',
-    chooseMethodLaterDesc: "Rendez-vous dans l'onglet Méthodes quand vous êtes prêt.e à structurer votre entraînement.",
-    exploreMethods: 'Explorer les méthodes',
     thisWeek: 'Cette semaine',
     maxSessions: '3 séances max',
     noActiveMethod: 'Aucune méthode active',
@@ -197,7 +182,6 @@ export const fr = {
     backLabel: 'Programmes',
     start: 'Commencer',
     stopProgram: 'Arrêter le programme',
-    unlockPremium: 'Débloquer avec Premium',
     tabs: {
       all: 'Toutes',
       inProgress: 'En cours',
@@ -270,9 +254,6 @@ export const fr = {
     photoLatest: 'Dernière photo',
     photoTapToView: 'Appuyer pour agrandir',
     noPhotosInPeriod: 'Aucune photo sur cette période.',
-    statsPremiumTitle: 'Mesures photo réservées aux abonnés',
-    statsPremiumSub:
-      'Suivez vos angles, graphiques et historique photo avec un abonnement Amplitude.',
     measureSheet: {
       title: 'Nouvelle mesure',
       subtitle: 'Choisissez une méthode, puis ajoutez une photo.',
@@ -336,10 +317,7 @@ export const fr = {
     noComments: 'Aucun commentaire pour le moment.',
   },
   profile: {
-    subscription: 'Abonnement',
-    library: 'Bibliothèque',
     settings: 'Paramètres',
-    upgradePremium: 'Passer à Premium',
     logout: 'Se déconnecter',
   },
   settings: {
@@ -393,8 +371,6 @@ export const fr = {
     programUpdatesSub: 'Nouvelles méthodes et programmes (Premium)',
     methodReminders: 'Continuer ma méthode',
     methodRemindersSub: 'Rappel si inactif depuis plusieurs jours',
-    premiumPrompts: 'Découvrir Premium',
-    premiumPromptsSub: 'Rappels pour profils gratuits',
     notificationsSection: 'Notifications',
     notifSaveError: 'Impossible d’enregistrer vos préférences de notification.',
     saveProfile: 'Enregistrer le profil',
@@ -412,77 +388,6 @@ export const fr = {
     deleteAccountConfirmButton: 'Supprimer définitivement',
     deleteAccountSuccess: 'Votre compte a été supprimé.',
     deleteAccountError: 'Impossible de supprimer le compte. Réessayez ou contactez le support.',
-  },
-  subscription: {
-    title: 'Amplitude',
-    subtitle: "Une méthode d'entraînement premium. Pas une bibliothèque de vidéos.",
-    active: 'Abonnement actif',
-    activeWithPlan: '{{plan}} · actif',
-    yourPlan: 'Votre offre',
-    fromAnnual: '/ an · à partir de',
-    perYear: '/ an',
-    perLifetime: 'à vie',
-    offersHint: '3 formules : Amplitude, Pro et Max',
-    launchPromo: 'Code LANCEMENT : -50 % à l’inscription',
-    noCommitment: 'Paiement annuel · résiliable à échéance',
-    perMonthNoCommit: '/ an · à partir de',
-    welcome: 'Bienvenue',
-    welcomeBody: 'Votre accès est actif. Bon entraînement.',
-    paymentFailed: 'Le paiement a échoué.',
-    restored: 'Restauré',
-    restoredBody: 'Votre abonnement a été restauré.',
-    noneFound: 'Aucun abonnement',
-    noneFoundBody: 'Aucun achat trouvé.',
-    subscribe: 'Choisir une offre',
-    restore: 'Restaurer les achats',
-    manage: 'Gérer mon abonnement',
-    manageHint: 'Résilier ou modifier votre paiement via le portail sécurisé Stripe.',
-    manageUnavailable:
-      'Portail de gestion indisponible. Vérifiez que le portail client est activé dans Stripe, puis réessayez.',
-    upgrade: 'Voir les offres',
-    later: 'Plus tard',
-    legal:
-      'Paiement sécurisé via Stripe. Les abonnements annuels se renouvellent automatiquement sauf résiliation avant la fin de la période.',
-    paymentPendingTitle: 'Paiement reçu',
-    paymentPendingBody:
-      'Votre abonnement sera activé dans quelques instants. Si besoin, fermez et rouvrez l’app.',
-    paymentLoginCta: 'Se connecter pour accéder',
-    paymentLoginBody:
-      'Votre paiement est enregistré. Connectez-vous avec le même email pour retrouver votre accès premium.',
-    paymentCancelledTitle: 'Paiement annulé',
-    paymentCancelledBody: 'Vous pouvez réessayer quand vous voulez depuis l’app.',
-    backToApp: 'Retour à l’app',
-    features: [
-      'Accès à toutes les méthodes signatures',
-      'Des nouvelles vidéos chaque mois',
-      'Cours guidés premium + trainings complémentaires',
-      'Suivi de progression & mesures illimitées',
-      'Calendrier & rappels personnalisés',
-      'Communauté privée',
-      'Sync Apple Santé & Google Fit',
-    ],
-    prompts: {
-      onboarding: {
-        title: 'Amplitude',
-        subtitle: 'Débloquez toutes les méthodes, les trainings et le suivi complet.',
-      },
-      program: {
-        title: 'Méthode réservée aux abonnés',
-        subtitle: "Cette méthode fait partie de l'offre Amplitude. Une méthode claire, pas une bibliothèque.",
-      },
-      session: {
-        title: 'Continuez votre progression',
-        subtitle: 'Abonnez-vous pour enregistrer vos séances et suivre vos résultats.',
-      },
-      home: {
-        title: 'Amplitude',
-        subtitle: "Moins d'entraînement. Plus de résultats. La méthode complète vous attend.",
-      },
-      community: {
-        title: 'Rejoignez la communauté',
-        subtitle: 'Partagez vos progrès et échangez avec les membres Amplitude.',
-      },
-    },
   },
   workout: {
     exerciseProgress: '{{current}} / {{total}}',

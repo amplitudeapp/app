@@ -2,6 +2,8 @@ import { isSupabaseConfigured, assertSupabaseConfigured } from '../../lib/config
 import { isValidUuid } from '../../lib/uuid';
 import { supabaseAuth } from '../supabase/auth';
 import { checkAuthEmail, setupInitialPassword } from '../auth/emailAuth';
+import { resetPasswordWithOtp } from '../auth/resetPassword';
+import { syncStripeSubscription } from '../auth/syncStripeSubscription';
 import { deleteAccount as deleteAccountService } from '../auth/deleteAccount';
 import { userDataService } from '../supabase/userData';
 import { isSessionRevokedError } from '../auth/deviceSession';
@@ -129,9 +131,12 @@ export const api = {
       newPassword: string
     ): Promise<void> {
       assertSupabaseConfigured();
-      await supabaseAuth.verifyRecoveryOtp(email, token);
-      await supabaseAuth.updatePassword(newPassword);
-      await supabaseAuth.logout();
+      await resetPasswordWithOtp(email, token, newPassword);
+    },
+
+    async syncStripeSubscription(sessionId?: string) {
+      assertSupabaseConfigured();
+      return syncStripeSubscription(sessionId);
     },
 
     async deleteAccount(): Promise<void> {

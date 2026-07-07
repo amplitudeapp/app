@@ -241,7 +241,7 @@ export default function ProgressScreen() {
                               : 'checkmark-circle'
                         }
                         size={22}
-                        color={colors.accentText}
+                        color={colors.listIconBadgeColor}
                       />
                     </View>
                     <View style={styles.courseInfo}>
@@ -408,7 +408,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       width: 44,
       height: 44,
       borderRadius: radius.full,
-      backgroundColor: colors.accentSubtle,
+      backgroundColor: colors.listIconBadgeBg,
       alignItems: 'center',
       justifyContent: 'center',
       marginRight: spacing.md,
@@ -416,7 +416,12 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     courseInfo: { flex: 1 },
     courseTitle: { ...typography.label, color: colors.text },
     courseMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 4 },
-    courseWorkout: { ...typography.caption, color: colors.accentText, marginTop: 4 },
+    courseWorkout: {
+      ...typography.bodySmall,
+      color: colors.accentText,
+      marginTop: 4,
+      textTransform: 'none',
+    },
     segmented: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
     typePicker: { marginBottom: spacing.lg },
     typePickerContent: {

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../context/LocaleContext';
+import { api } from '../../services/api/client';
 import { spacing, radius, typography } from '../../theme';
 import { BRAND_ACCENT, BRAND_ON_ACCENT } from '../../theme/brand';
 
@@ -19,6 +20,7 @@ export function SubscriptionExpiredScreen() {
   const handleRetry = async () => {
     setChecking(true);
     try {
+      await api.auth.syncStripeSubscription();
       await refreshUser();
     } finally {
       setChecking(false);

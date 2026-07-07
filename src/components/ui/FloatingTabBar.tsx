@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, LayoutChangeEvent, LayoutRectangle } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -116,7 +117,8 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
 
   return (
     <View style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
-      <View style={styles.bar}>
+      <View style={styles.barShadow}>
+      <BlurView intensity={24} tint="dark" style={styles.bar}>
         <FlexLiquidIndicator
           x={activeLayout.x}
           width={activeLayout.width}
@@ -178,6 +180,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: any) {
             </View>
           );
         })}
+      </BlurView>
       </View>
     </View>
   );
@@ -193,19 +196,26 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       alignItems: 'center',
       paddingHorizontal: spacing.lg,
     },
+    barShadow: {
+      borderRadius: radius.xxl,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.18,
+      shadowRadius: 20,
+      elevation: 6,
+    },
     bar: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.tabBar,
+      backgroundColor: 'rgba(22, 22, 22, 0.55)',
       borderRadius: radius.xxl,
       paddingVertical: TAB_INSET,
       paddingHorizontal: TAB_INSET,
       gap: spacing.xs,
       position: 'relative',
       overflow: 'hidden',
-      ...shadows.lg,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: 'rgba(255, 255, 255, 0.08)',
     },
     tab: {
       flexDirection: 'row',

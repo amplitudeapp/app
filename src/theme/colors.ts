@@ -41,12 +41,15 @@ export const colorsDark = {
   buttonSecondaryText: '#FFFFFF',
   /** Bouton tertiaire / ghost (texte) */
   buttonTertiaryText: '#EEDC9A',
-  /** Nav active (fond / icône+texte) */
-  navActiveBg: '#EEDC9A',
-  navActiveContent: '#0B0B0B',
+  /** Nav active (fond sombre subtil / icône+texte doré discret) */
+  navActiveBg: 'rgba(238, 220, 154, 0.16)',
+  navActiveContent: '#EEDC9A',
   /** Segmented tab bar (container / pastille active) */
   tabBarContainerBg: '#171717',
-  tabBarActivePillBg: '#EEDC9A',
+  tabBarActivePillBg: '#2C2C2C',
+  /** Badge icône listes (fond vert sombre / icône accent) */
+  listIconBadgeBg: '#1B2A24',
+  listIconBadgeColor: '#EEDC9A',
   /** Bouton "play" sur les cards (fond / icône, ProgramCard) */
   playButtonBg: '#EEDC9A',
   playButtonIcon: '#FFFFFF',

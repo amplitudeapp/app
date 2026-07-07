@@ -83,7 +83,7 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
       fontSize: 13,
     },
     labelActive: {
-      color: colors.textInverse,
+      color: colors.text,
       fontFamily: 'Satoshi-Bold',
     },
   });

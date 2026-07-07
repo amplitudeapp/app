@@ -1,18 +1,19 @@
 import React from 'react';
-import { View, Text, StyleSheet, ImageBackground } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/ui/Button';
-import { spacing, typography, radius } from '../../src/theme';
+import { spacing, typography, fonts } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 import { welcomeHeroImage } from '../../src/assets/authImages';
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTranslation } from '../../src/context/LocaleContext';
 
-const SHEET_OVERLAP = radius.xl;
 const SHEET_BG = '#0B0B0B';
-/** Écran toujours sombre — ne pas utiliser colors.accent (noir en thème clair) */
+/** Écran toujours sombre — accent aligné sur la marque */
 const WELCOME_ACCENT = '#EEDC9A';
 const WELCOME_ACCENT_TEXT = '#0A0A0A';
 
@@ -24,16 +25,22 @@ export default function WelcomeScreen() {
 
   return (
     <View style={styles.container}>
-      <ImageBackground
+      <Image
         source={welcomeHeroImage}
-        style={styles.hero}
-        resizeMode="cover"
-        accessibilityIgnoresInvertColors
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        contentPosition="top center"
+      />
+
+      <LinearGradient
+        colors={['transparent', 'rgba(11,11,11,0.45)', SHEET_BG]}
+        locations={[0, 0.55, 0.92]}
+        style={styles.scrim}
       />
 
       <View
         style={[
-          styles.bottomSheet,
+          styles.bottomContent,
           { paddingBottom: insets.bottom + spacing.xl },
         ]}
       >
@@ -59,21 +66,22 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     container: {
       flex: 1,
       backgroundColor: SHEET_BG,
+      justifyContent: 'flex-end',
     },
-    hero: {
-      flex: 1,
-      width: '100%',
+    scrim: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: '65%',
     },
-    bottomSheet: {
-      marginTop: -SHEET_OVERLAP,
-      backgroundColor: SHEET_BG,
-      borderTopLeftRadius: SHEET_OVERLAP,
-      borderTopRightRadius: SHEET_OVERLAP,
+    bottomContent: {
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.xl,
     },
     tagline: {
       ...typography.display,
+      fontFamily: fonts.bold,
       color: '#FFFFFF',
       fontSize: 34,
       lineHeight: 42,
@@ -81,7 +89,7 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     },
     subtitle: {
       ...typography.body,
-      color: 'rgba(255,255,255,0.75)',
+      color: 'rgba(255,255,255,0.82)',
       lineHeight: 24,
       marginBottom: spacing.xl,
     },

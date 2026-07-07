@@ -7,6 +7,7 @@ import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 import { getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
 import {
   getStripeClient,
+  reconcileProfileSubscription,
   stripeCorsHeaders,
   syncLifetimePurchaseProfile,
   syncSubscriptionProfile,
@@ -176,14 +177,20 @@ Deno.serve(async (req) => {
       }
 
       if (userId) {
-        await supabase
+        const customerId =
+          typeof subscription.customer === 'string' ? subscription.customer : null;
+        const { data: profile } = await supabase
           .from('profiles')
-          .update({
-            subscription_status: 'none',
-            subscription_expires_at: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', userId);
+          .select('email')
+          .eq('id', userId)
+          .maybeSingle();
+        await reconcileProfileSubscription(
+          supabase,
+          stripe,
+          userId,
+          customerId,
+          profile?.email
+        );
       }
     }
 
@@ -191,10 +198,21 @@ Deno.serve(async (req) => {
       const invoice = event.data.object as Stripe.Invoice;
       const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
       if (customerId) {
-        await supabase
+        const { data: profile } = await supabase
           .from('profiles')
-          .update({ subscription_status: 'expired', updated_at: new Date().toISOString() })
-          .eq('stripe_customer_id', customerId);
+          .select('id, email')
+          .eq('stripe_customer_id', customerId)
+          .maybeSingle();
+
+        if (profile?.id) {
+          await reconcileProfileSubscription(
+            supabase,
+            stripe,
+            profile.id,
+            customerId,
+            profile.email
+          );
+        }
       }
     }
 
