@@ -94,8 +94,9 @@ Deno.serve(async (req) => {
       const customerId =
         typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
 
+      const checkoutEmail = await resolveCheckoutEmail(stripe, session);
+
       if (!userId) {
-        const checkoutEmail = await resolveCheckoutEmail(stripe, session);
         if (checkoutEmail) {
           userId = await resolveOrCreateUserFromStripeEmail(supabase, checkoutEmail, customerId);
         }
@@ -121,6 +122,9 @@ Deno.serve(async (req) => {
           subscriptionId,
           mode: session.mode,
           paymentStatus: session.payment_status,
+          hasEmail: Boolean(checkoutEmail),
+          customerId,
+          sessionId: session.id,
         });
       }
     }

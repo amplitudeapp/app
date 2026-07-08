@@ -95,14 +95,16 @@ export async function resolveOrCreateUserFromStripeEmail(
   }
 
   const patch: Record<string, unknown> = {
+    id: userId,
     email: normalized,
     updated_at: new Date().toISOString(),
   };
   if (customerId) patch.stripe_customer_id = customerId;
 
-  const { error: profileError } = await admin.from('profiles').update(patch).eq('id', userId);
+  // Upsert: le trigger handle_new_user peut être en retard, ou absent sur certains users.
+  const { error: profileError } = await admin.from('profiles').upsert(patch, { onConflict: 'id' });
   if (profileError) {
-    console.error('[stripeUser] profile patch failed', profileError.message);
+    console.error('[stripeUser] profile upsert failed', profileError.message);
   }
 
   return userId;
@@ -112,20 +114,43 @@ export async function resolveCheckoutEmail(
   stripe: Stripe,
   session: Stripe.Checkout.Session
 ): Promise<string | null> {
+  // Payment Links one-time : l'email est souvent ici, pas dans customer_email.
+  const detailsEmail = session.customer_details?.email;
+  if (detailsEmail) return normalizeEmail(detailsEmail);
+
   if (session.customer_email) return normalizeEmail(session.customer_email);
 
   const customerId =
     typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
 
-  if (!customerId) return null;
-
-  try {
-    const customer = await stripe.customers.retrieve(customerId);
-    if (customer.deleted) return null;
-    const email = 'email' in customer ? customer.email : null;
-    return email ? normalizeEmail(email) : null;
-  } catch (error) {
-    console.error('[stripeUser] resolveCheckoutEmail failed', error);
-    return null;
+  if (customerId) {
+    try {
+      const customer = await stripe.customers.retrieve(customerId);
+      if (!customer.deleted) {
+        const email = 'email' in customer ? customer.email : null;
+        if (email) return normalizeEmail(email);
+      }
+    } catch (error) {
+      console.error('[stripeUser] resolveCheckoutEmail customer lookup failed', error);
+    }
   }
+
+  // Dernier recours : email du PaymentIntent (souvent présent sur les liens one-time).
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id ?? null;
+
+  if (paymentIntentId) {
+    try {
+      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      if (paymentIntent.receipt_email) {
+        return normalizeEmail(paymentIntent.receipt_email);
+      }
+    } catch (error) {
+      console.error('[stripeUser] resolveCheckoutEmail payment_intent lookup failed', error);
+    }
+  }
+
+  return null;
 }
