@@ -46,6 +46,9 @@ export function SessionCard({
       ? 'Mobilité / Échauffement'
       : `Training ${index ?? ''}`;
   const badgeVariant = isSignature || isMobility ? 'accent' : 'default';
+  const durationLabel = formatDuration(video.durationSeconds);
+  const equipmentLabel = video.requiresEquipment ? 'avec matériel' : '';
+  const accessibilityExtra = [durationLabel, equipmentLabel].filter(Boolean).join(', ');
 
   return (
     <TouchableOpacity
@@ -54,8 +57,8 @@ export function SessionCard({
       accessibilityRole="button"
       accessibilityLabel={
         completed
-          ? `${video.title}, terminé, ${formatDuration(video.durationSeconds)}`
-          : `${video.title}, ${formatDuration(video.durationSeconds)}`
+          ? `${video.title}, terminé${accessibilityExtra ? `, ${accessibilityExtra}` : ''}`
+          : `${video.title}${accessibilityExtra ? `, ${accessibilityExtra}` : ''}`
       }
       style={styles.container}
     >
@@ -70,12 +73,25 @@ export function SessionCard({
           />
         </View>
         <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
-        <View style={styles.metaRow}>
-          <View style={styles.durationPill}>
-            <Ionicons name="time-outline" size={12} color={colors.textMuted} />
-            <Text style={styles.duration}>{formatDuration(video.durationSeconds)}</Text>
+        {durationLabel || video.requiresEquipment ? (
+          <View style={styles.metaRow}>
+            {durationLabel ? (
+              <View style={styles.metaPill}>
+                <Ionicons name="time-outline" size={12} color={colors.textMuted} />
+                <Text style={styles.metaText}>{durationLabel}</Text>
+              </View>
+            ) : null}
+            {video.requiresEquipment ? (
+              <View
+                style={styles.metaPill}
+                accessibilityLabel="Matériel requis"
+                accessibilityRole="image"
+              >
+                <Ionicons name="barbell-outline" size={12} color={colors.textMuted} />
+              </View>
+            ) : null}
           </View>
-        </View>
+        ) : null}
       </View>
       <View style={[styles.playCircle, completed && styles.playCircleDone]}>
         {busy ? (
@@ -135,7 +151,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       gap: spacing.sm,
       marginTop: spacing.sm,
     },
-    durationPill: {
+    metaPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
@@ -144,7 +160,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       paddingVertical: 4,
       borderRadius: radius.full,
     },
-    duration: {
+    metaText: {
       ...typography.label,
       fontSize: 11,
       color: colors.textMuted,

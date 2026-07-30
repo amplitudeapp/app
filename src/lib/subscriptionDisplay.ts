@@ -49,7 +49,7 @@ export function resolveSubscriptionOfferName(
   if (fromBilling) return fromBilling.name;
 
   if (plan === 'lifetime') {
-    return SUBSCRIPTION_OFFERS.find((offer) => offer.billing === 'lifetime')?.name ?? 'Amplitude Max';
+    return SUBSCRIPTION_OFFERS.find((offer) => offer.billing === 'lifetime')?.name ?? 'Amplitude';
   }
 
   return null;
@@ -57,7 +57,7 @@ export function resolveSubscriptionOfferName(
 
 export function getSubscriptionOfferLabel(
   user: Pick<User, 'subscriptionProductName' | 'subscriptionBilling' | 'subscriptionPlan'>,
-  fallback = 'Premium'
+  fallback = 'Amplitude'
 ): string {
   return (
     resolveSubscriptionOfferName(

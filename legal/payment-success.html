@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Amplitude — Paiement confirmé</title>
+  <meta name="robots" content="noindex" />
+  <style>
+    :root {
+      --bg: #0b0b0b;
+      --surface: #171717;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.72);
+      --accent: #e3d3a4;
+      --accent-text: #0b0b0b;
+      --border: #333333;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1.25rem;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 2rem 1.5rem;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 1.25rem;
+    }
+
+    h1 {
+      margin: 0 0 0.75rem;
+      font-size: 1.5rem;
+      line-height: 1.25;
+      font-weight: 700;
+    }
+
+    p {
+      margin: 0 0 1rem;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 0.95rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+    }
+
+    a.btn {
+      display: block;
+      text-decoration: none;
+      border-radius: 999px;
+      padding: 0.9rem 1.25rem;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: opacity 0.15s ease;
+    }
+
+    a.btn:hover { opacity: 0.9; }
+
+    a.btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    a.btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    a.btn-disabled {
+      background: #252525;
+      color: var(--muted);
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      margin-top: 1.25rem;
+      font-size: 0.8rem;
+      color: #71717a;
+    }
+  </style>
+  <script>
+    (function () {
+      // Tentative douce d'ouvrir l'app si déjà installée (sans quitter la page).
+      var query = window.location.search || '';
+      var iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.src = 'amplitude://payment-success' + query;
+      document.documentElement.appendChild(iframe);
+      setTimeout(function () {
+        try { document.documentElement.removeChild(iframe); } catch (e) {}
+      }, 1500);
+    })();
+  </script>
+</head>
+<body>
+  <main class="card">
+    <div class="badge" aria-hidden="true">✓</div>
+    <h1>Paiement confirmé</h1>
+    <p>
+      Votre accès Amplitude est activé. Téléchargez l’app, puis connectez-vous
+      avec l’email utilisé lors du paiement pour créer votre mot de passe.
+    </p>
+
+    <div class="actions">
+      <a
+        class="btn btn-primary"
+        href="https://apps.apple.com/app/id6781705229"
+        rel="noopener"
+      >
+        Télécharger sur l’App Store
+      </a>
+
+      <!-- Android : remplacer href + retirer btn-disabled quand le Play Store sera live -->
+      <a
+        class="btn btn-disabled"
+        href="#"
+        aria-disabled="true"
+        title="Bientôt disponible"
+      >
+        Google Play — bientôt
+      </a>
+
+      <a
+        class="btn btn-secondary"
+        href="amplitude://payment-success"
+      >
+        J’ai déjà l’app — ouvrir Amplitude
+      </a>
+    </div>
+
+    <p class="hint">
+      Si l’app ne s’ouvre pas, installez-la via l’App Store puis reconnectez-vous
+      avec le même email.
+    </p>
+  </main>
+</body>
+</html>

@@ -12,7 +12,6 @@ import type { AppShadows } from '../src/theme/shadows';
 import { useThemedStyles } from '../src/hooks/useThemedStyles';
 import { useTheme } from '../src/context/ThemeContext';
 import { useTranslation } from '../src/context/LocaleContext';
-import { getSubscriptionOfferLabel } from '../src/lib/subscriptionDisplay';
 
 export default function ProfileScreen() {
   const styles = useThemedStyles(createStyles);
@@ -21,10 +20,6 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
-  const subscriptionLabel = user
-    ? getSubscriptionOfferLabel(user, t('common.premium'))
-    : t('common.premium');
-
   const handleLogout = async () => {
     await logout();
   };
@@ -58,9 +53,9 @@ export default function ProfileScreen() {
         </View>
         <Text style={styles.name}>{user?.firstName} {user?.lastName}</Text>
         <Text style={styles.email}>{user?.email}</Text>
-        <View style={styles.premiumBadge}>
+        <View style={styles.accessBadge}>
           <Ionicons name="star" size={14} color={colors.textInverse} />
-          <Text style={styles.premiumText}>{subscriptionLabel}</Text>
+          <Text style={styles.accessBadgeText}>{t('profile.accessBadge')}</Text>
         </View>
       </View>
 
@@ -116,7 +111,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   avatarText: { ...typography.h1, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
   name: { ...typography.h2, color: colors.text },
   email: { ...typography.bodySmall, color: colors.textMuted, marginTop: spacing.xs },
-  premiumBadge: {
+  accessBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
@@ -126,7 +121,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     borderRadius: radius.full,
     marginTop: spacing.md,
   },
-  premiumText: { ...typography.caption, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
+  accessBadgeText: { ...typography.caption, color: colors.textInverse, fontFamily: 'Satoshi-Bold' },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',

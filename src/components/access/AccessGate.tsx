@@ -3,7 +3,7 @@ import { usePathname } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { SubscriptionExpiredScreen } from './SubscriptionExpiredScreen';
 
-const PATHS_WITHOUT_SUBSCRIPTION = ['/reset-password'];
+const PATHS_WITHOUT_SUBSCRIPTION = ['/reset-password', '/payment-success'];
 
 /** Bloque toute l'app derrière un écran plein écran si le compte n'a plus d'abonnement actif. */
 export function AccessGate({ children }: { children: React.ReactNode }) {

@@ -47,8 +47,8 @@ export const colorsDark = {
   /** Segmented tab bar (container / pastille active) */
   tabBarContainerBg: '#171717',
   tabBarActivePillBg: '#2C2C2C',
-  /** Badge icône listes (fond vert sombre / icône accent) */
-  listIconBadgeBg: '#1B2A24',
+  /** Badge icône listes (fond accent discret / icône dorée) */
+  listIconBadgeBg: 'rgba(227, 211, 164, 0.14)',
   listIconBadgeColor: '#E3D3A4',
   /** Bouton "play" sur les cards (fond / icône, ProgramCard) */
   playButtonBg: '#E3D3A4',

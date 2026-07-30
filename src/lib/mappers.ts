@@ -1,4 +1,5 @@
 import { DatabaseProfile, DatabaseMethod, DatabaseProgram, DatabaseVideo } from '../lib/supabase';
+import { normalizeDurationSeconds } from './format';
 import { parseVimeoFields } from './vimeo';
 import {
   User,
@@ -130,7 +131,8 @@ export function mapVideo(row: DatabaseVideo): Video {
     id: row.id,
     title: row.title,
     description: row.description ?? '',
-    durationSeconds: row.duration_seconds,
+    durationSeconds: normalizeDurationSeconds(row.duration_seconds),
+    requiresEquipment: Boolean(row.requires_equipment),
     thumbnailUrl: row.thumbnail_url ?? '',
     vimeoVideoId: vimeo.videoId,
     vimeoHash: vimeo.hash ?? undefined,

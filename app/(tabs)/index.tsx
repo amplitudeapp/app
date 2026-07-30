@@ -240,14 +240,14 @@ export default function HomeScreen() {
             <Ionicons name="time-outline" size={20} color={colors.accentText} />
             <Text style={styles.statValue}>
               {progressStats && progressStats.averageDurationSeconds > 0
-                ? formatDuration(progressStats.averageDurationSeconds)
+                ? formatDuration(progressStats.averageDurationSeconds) || '—'
                 : signatureVideos[0] || mobilityVideos[0] || complementaries[0]
                   ? formatDuration(
                       signatureVideos[0]?.durationSeconds ??
                         mobilityVideos[0]?.durationSeconds ??
                         complementaries[0]?.durationSeconds ??
                         0
-                    )
+                    ) || '—'
                   : '—'}
             </Text>
             <Text style={styles.statLabel}>{t('home.avgDuration')}</Text>

@@ -24,6 +24,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["/private/tmp/claude-501/-Users-valentinleretifchauvin-amplitude-app/50022efa-ac8e-491e-859f-a26c35df839e/scratchpad/vercel_sim_server.py"],
       "port": 4321
+    },
+    {
+      "name": "metabologyk-app",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/valentinleretifchauvin/Documents/metabologyk-app-main-2 && npm run dev"],
+      "port": 3000
     }
   ]
 }

@@ -254,6 +254,9 @@ export default function LoginScreen() {
         {title}
       </Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
+      {step === 'no_account' ? (
+        <Text style={styles.noAccountHint}>{t('auth.noAccountCreateHint')}</Text>
+      ) : null}
 
       <View style={styles.form}>
         {step === 'email' ? (
@@ -345,6 +348,13 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       marginTop: spacing.xs,
       marginBottom: spacing.xl,
       lineHeight: 24,
+    },
+    noAccountHint: {
+      ...typography.body,
+      color: colors.textMuted,
+      marginTop: -spacing.md,
+      marginBottom: spacing.xl,
+      lineHeight: 22,
     },
     form: { gap: spacing.xs },
     error: { color: colors.error, textAlign: 'center', ...typography.bodySmall, marginBottom: spacing.sm },

@@ -1,107 +1,123 @@
 # Amplitude
 
-Application mobile premium de souplesse & mobilité — approche fitness, méthode structurée, minimaliste.
+Application mobile de souplesse et mobilité — approche fitness, méthode structurée, minimaliste.
+
+**Réservée aux membres existants** : connexion, contenu, progression. L’inscription et les paiements se font sur le site web ([amplitudeapp.fr](https://www.amplitudeapp.fr)) ; il n’y a **pas d’achat in-app** (conformité App Store 3.1.1).
 
 ## Stack
 
-- **Expo SDK 54** + **React Native 0.81** (compatible Expo Go App Store)
+- **Expo SDK 54** + **React Native 0.81**
 - **Expo Router** — navigation file-based
-- **Supabase** — auth, contenu, données utilisateur
-- **RevenueCat** — abonnement in-app (39 €/mois)
+- **Supabase** — auth, contenu, données utilisateur, edge functions
+- **Stripe** — paiements et abonnements **côté web uniquement** (webhook + sync serveur, pas de SDK dans l’app)
+- **Vimeo** — hébergement vidéo (lecteur WebView)
 - **Satoshi** — typographie custom
 - TypeScript
 
-## Lancer l'app
+Projet admin associé : `amplitude-saas/` (Next.js, même base Supabase).
+
+## Lancer l’app
 
 ```bash
 npm install
-cp .env.example .env   # puis renseigner les clés
+cp .env.example .env   # puis renseigner Supabase (voir ci-dessous)
 npm start
 ```
 
-Puis `i` pour iOS Simulator ou `a` pour Android Emulator.
+Puis `i` pour le simulateur iOS ou `a` pour l’émulateur Android.
 
-## Configuration Supabase
+```bash
+npm run build:ios      # build EAS production iOS
+npm run submit:ios     # soumission App Store (dernier build)
+```
 
-1. Créer un projet sur [supabase.com](https://supabase.com)
-2. Dans **SQL Editor**, exécuter dans l'ordre :
-   - `supabase/migrations/001_initial_schema.sql`
-   - `supabase/migrations/002_vimeo_videos.sql` *(si migration depuis une ancienne version avec `stream_url`)*
-   - `supabase/seed.sql`
-3. Activer **Email / Password** dans Authentication → Providers
-4. Copier l'URL et la clé `anon` dans `.env`
+## Configuration
 
-Voir [`supabase/CONTENT_SYNC.md`](supabase/CONTENT_SYNC.md) pour le flux SaaS → Vimeo → Supabase → app.
-
-## Vidéos Vimeo
-
-- Hébergement : **Vimeo** (embed via WebView)
-- Champs Supabase : `vimeo_video_id`, `vimeo_hash` (optionnel), `status` (`draft` / `published`)
-- Le futur **SaaS admin** upsert les séances dans Supabase ; l'app lit uniquement le contenu `published`
-- Cours signature : lecteur Vimeo avec contrôles · Trainings : overlay timer Amplitude
+### Variables d’environnement (app mobile)
 
 ```env
 EXPO_PUBLIC_SUPABASE_URL=https://xxx.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 ```
 
-Sans `.env` configuré, l'app affiche un écran de setup (plus de données mock).
+Sans Supabase configuré, l’app ne peut pas fonctionner correctement.
 
-## SaaS admin (projet séparé)
+### Supabase
 
-Le back-office web sera un **projet distinct** (ex. `amplitude-saas` ou `amplitude-admin`) :
+1. Créer un projet sur [supabase.com](https://supabase.com)
+2. Exécuter les migrations dans `supabase/migrations/` (ordre numérique)
+3. Activer **Email / Password** dans Authentication → Providers
+4. Déployer les edge functions utiles :
 
-- Stack recommandée : Next.js + Supabase service role (serveur uniquement)
-- Même base Supabase que l'app mobile
-- Gestion Vimeo, programmes, publication (`draft` → `published`)
+```bash
+npm run supabase:deploy:auth
+npm run supabase:deploy:stripe
+```
 
-Voir [`supabase/CONTENT_SYNC.md`](supabase/CONTENT_SYNC.md).
+Voir [`supabase/CONTENT_SYNC.md`](supabase/CONTENT_SYNC.md) pour le flux SaaS → Vimeo → Supabase → app.
 
-## Abonnement Premium (39 €/mois)
+### Accès membre (hors app)
 
-- Produit IAP : `amplitude_premium_monthly` (App Store Connect + Google Play)
-- Configurer [RevenueCat](https://app.revenuecat.com) et ajouter les clés dans `.env`
-- En développement (`__DEV__`), l'achat est simulé si RevenueCat n'est pas configuré
-- Les modales Premium s'affichent après onboarding, au lancement, à l'accès programme, après une séance, etc.
+- Création de compte et paiement : site **amplitudeapp.fr** (Stripe Payment Links)
+- Webhook `stripe-webhook` : crée / met à jour le profil Supabase après paiement
+- L’app peut ensuite proposer la **création du mot de passe** si le profil existe déjà (`from_payment` ou statut `password_setup`)
+- Bouton **« Réessayer »** sur l’écran accès inactif : appelle `sync-stripe-subscription` (resync serveur, pas un checkout)
+- Après paiement **Amplitude Max** (Payment Link Stripe) : redirect web → `legal/payment-success.html` → deep link `amplitude://payment-success` → écran connexion (`from_payment=1`) pour créer le mot de passe
+
+## Vidéos
+
+- Champs Supabase : `vimeo_video_id`, `vimeo_hash` (optionnel), `status` (`draft` / `published`)
+- Le SaaS admin publie le contenu ; l’app lit uniquement le statut `published`
+- Cours signature : lecteur Vimeo · Trainings complémentaires : overlay timer
 
 ## Design
 
-- Fond sombre `#0B0B0B`, accent crème `#EEDC9A`, coral `#FF6B4A`
-- Border radius généreux (28–40px), boutons pill
-- Tab bar flottante style fitness app
+- Fond sombre `#0B0B0B`, accent doré `#E3D3A4`, coral `#FF6B4A`
+- Border radius généreux, boutons pill, tab bar flottante
 - Police Satoshi (`assets/fonts/satoshi/`)
 
 ## Structure
 
 ```
-app/              → écrans (auth, tabs, programme, session, profil…)
-supabase/         → migrations SQL + seed
+app/                    → écrans (auth, tabs, session, profil, réglages…)
+amplitude-saas/         → admin web (contenu, utilisateurs, Stripe)
+supabase/               → migrations SQL, edge functions, templates email
+legal/                  → notes App Store, checklist conformité 3.1.1
 src/
-  lib/            → client Supabase, config, mappers
-  services/       → API, auth Supabase, contenu, abonnement RevenueCat
-  components/     → UI + PremiumModal
-  context/        → Auth, Subscription
-  hooks/          → usePrograms, useProgram, useVideos
-  data/mock/      → fallback local si Supabase absent
+  components/           → UI, AccessGate, écrans session…
+  context/              → Auth, thème, locale
+  hooks/                → contenu, cache séances…
+  i18n/                 → traductions FR / EN
+  services/             → API Supabase, auth, sync abonnement
+  lib/                  → client Supabase, mappers, uploads
 ```
 
 ## Fonctionnalités
 
 | Feature | Statut |
 |---------|--------|
-| Auth Supabase + fallback mock | ✅ |
-| Programmes & vidéos (Supabase + seed) | ✅ |
-| Lecteur vidéo (cours + training silencieux) | ✅ |
-| Calendrier & logs de séances | ✅ |
-| Mesures de progression | ✅ |
-| Communauté (posts, likes) | ✅ |
-| Abonnement 39 €/mois + modales Premium | ✅ (IAP simulé en dev) |
-| Apple Health / Google Fit | 🔶 stub |
-| Notifications | 🔶 expo-notifications configuré |
+| Auth email / mot de passe (membres existants) | ✅ |
+| Onboarding | ✅ |
+| Programmes, méthodes et vidéos (Supabase) | ✅ |
+| Lecteur vidéo (cours + training) | ✅ |
+| Calendrier et logs de séances | ✅ |
+| Mesures de progression (angles, photos) | ✅ |
+| Communauté (posts, commentaires) | ✅ |
+| Écran accès inactif si compte sans accès actif | ✅ |
+| Apple Santé (HealthKit) | ✅ |
+| Notifications push | ✅ |
+| Achat / abonnement in-app | ❌ (volontaire — web uniquement) |
 
-## Prochaines étapes
+## App Store
 
-1. Configurer le projet Supabase en production + CDN vidéos
-2. Soumettre le produit IAP aux stores et valider RevenueCat
-3. Brancher `react-native-health` + Google Fit
-4. Build EAS pour soumission App Store / Play Store
+- Checklist conformité : [`legal/app-store-compliance-checklist.md`](legal/app-store-compliance-checklist.md)
+- Notes pour la review : [`legal/app-store-review-notes.md`](legal/app-store-review-notes.md)
+
+## Scripts utiles
+
+| Commande | Description |
+|----------|-------------|
+| `npm start` | Dev Expo |
+| `npm run start:tunnel` | Dev avec tunnel (appareil physique) |
+| `npm run supabase:deploy:auth` | Edge functions auth |
+| `npm run supabase:deploy:stripe` | Webhook + sync Stripe |

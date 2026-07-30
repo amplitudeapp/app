@@ -12,6 +12,7 @@ import { AuthProvider } from '../src/context/AuthContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { LocaleProvider } from '../src/context/LocaleContext';
 import { AccessGate } from '../src/components/access/AccessGate';
+import { PaymentDeepLinkHandler } from '../src/components/auth/PaymentDeepLinkHandler';
 import { PushNotificationsRegistrar } from '../src/components/notifications/PushNotificationsRegistrar';
 import {
   AndroidKeyboardToolbar,
@@ -66,6 +67,7 @@ function AppShell() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AuthProvider>
+          <PaymentDeepLinkHandler />
           <AccessGate>
             <PushNotificationsRegistrar />
             <AndroidKeyboardToolbar />
@@ -84,6 +86,7 @@ function AppShell() {
               <Stack.Screen name="session/[id]" options={{ presentation: 'fullScreenModal' }} />
               <Stack.Screen name="session-log/[id]" options={{ presentation: 'card' }} />
               <Stack.Screen name="reset-password" />
+              <Stack.Screen name="payment-success" />
               <Stack.Screen name="library" />
               <Stack.Screen name="profile" />
               <Stack.Screen name="settings" />

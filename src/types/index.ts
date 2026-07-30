@@ -46,6 +46,8 @@ export interface Video {
   title: string;
   description: string;
   durationSeconds: number;
+  /** true = matériel requis (icône sur la carte) */
+  requiresEquipment: boolean;
   thumbnailUrl: string;
   /** ID Vimeo (ex. "76979871") — source gérée via le SaaS puis sync Supabase */
   vimeoVideoId: string;

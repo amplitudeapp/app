@@ -181,10 +181,12 @@ export default function ProgramDetailScreen() {
                       ? t('programs.structureComplementaryMeta')
                       : section.type === 'signature'
                         ? t('programs.structureGuidedMeta', {
-                            duration: formatDuration(section.videos[0].durationSeconds),
+                            duration:
+                              formatDuration(section.videos[0].durationSeconds) || '—',
                           })
                         : t('programs.structureMobilityMeta', {
-                            duration: formatDuration(section.videos[0].durationSeconds),
+                            duration:
+                              formatDuration(section.videos[0].durationSeconds) || '—',
                           })}
                   </Text>
                 </View>
