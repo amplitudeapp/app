@@ -331,3 +331,19 @@ s3_region = "env(S3_REGION)"
 s3_access_key = "env(S3_ACCESS_KEY)"
 # Configures AWS_SECRET_ACCESS_KEY for S3 bucket
 s3_secret_key = "env(S3_SECRET_KEY)"
+
+# Per-function JWT verification, so it no longer depends on remembering the
+# --no-verify-jwt CLI flag at deploy time. These functions receive no Supabase
+# JWT: stripe-webhook is called by Stripe and verified by its signature; the
+# auth ones run before login.
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.check-auth-email]
+verify_jwt = false
+
+[functions.setup-initial-password]
+verify_jwt = false
+
+[functions.reset-password-otp]
+verify_jwt = false

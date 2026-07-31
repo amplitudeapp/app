@@ -61,7 +61,9 @@
     "submit:ios": "eas submit --platform ios --latest",
     "supabase:login": "npx supabase@latest login",
     "supabase:deploy:auth": "npx supabase@latest functions deploy check-auth-email setup-initial-password reset-password-otp --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv",
-    "supabase:deploy:stripe": "npx supabase@latest functions deploy stripe-webhook sync-stripe-subscription --project-ref wiauetxhzdfjurlpiwkv"
+    "supabase:deploy:stripe": "npm run supabase:deploy:stripe-webhook && npm run supabase:deploy:stripe-sync",
+    "supabase:deploy:stripe-webhook": "npx supabase@latest functions deploy stripe-webhook --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv",
+    "supabase:deploy:stripe-sync": "npx supabase@latest functions deploy sync-stripe-subscription --project-ref wiauetxhzdfjurlpiwkv"
   },
   "private": true,
   "overrides": {
