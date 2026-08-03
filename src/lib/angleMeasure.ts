@@ -28,7 +28,7 @@ export const ANGLE_PRESETS: Record<string, AnglePreset> = {
   split: {
     measurementType: 'split',
     label: 'Grand écart',
-    pointLabels: ['Cheville avant', 'Bassin', 'Cheville arrière'],
+    pointLabels: ['Point A', 'Bassin', 'Point C'],
     guide:
       'Photo de profil, corps entier visible. Placez le bassin (sommet), puis chaque cheville le long des jambes.',
     defaultPoints: [

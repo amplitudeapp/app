@@ -280,9 +280,9 @@ export const en = {
   exercises: {
     split: {
       label: 'Split',
-      pointA: 'Front ankle',
+      pointA: 'Point A',
       pointB: 'Pelvis',
-      pointC: 'Back ankle',
+      pointC: 'Point C',
       guide:
         'Side photo, full body visible. Place the pelvis (vertex), then each ankle along the legs.',
     },

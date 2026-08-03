@@ -281,9 +281,9 @@ export const fr = {
   exercises: {
     split: {
       label: 'Grand écart',
-      pointA: 'Cheville avant',
+      pointA: 'Point A',
       pointB: 'Bassin',
-      pointC: 'Cheville arrière',
+      pointC: 'Point C',
       guide:
         'Photo de profil, corps entier visible. Placez le bassin (sommet), puis chaque cheville le long des jambes.',
     },
