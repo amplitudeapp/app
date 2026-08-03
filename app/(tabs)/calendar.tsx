@@ -106,7 +106,8 @@ export default function CalendarScreen() {
       } catch (error) {
         console.warn('[calendar] reminder sync failed', error);
       }
-    } catch {
+    } catch (error) {
+      console.warn('[calendar] failed to load calendar data', error);
       setSessions([]);
     }
   }, [user?.id, t]);

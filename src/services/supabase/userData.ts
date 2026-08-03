@@ -166,7 +166,7 @@ export const userDataService = {
 
   async getScheduledSessions(
     userId: string,
-    range?: { from: string; to: string }
+    range?: { from?: string; to?: string }
   ): Promise<ScheduledSession[]> {
     assertSupabaseConfigured();
     const sb = getSupabase()!;
@@ -178,8 +178,15 @@ export const userDataService = {
       .neq('status', 'cancelled')
       .order('scheduled_date', { ascending: true });
 
-    if (range) {
-      query = query.gte('scheduled_date', range.from).lte('scheduled_date', range.to);
+    // Apply each bound independently: a partial range (e.g. { from } with no
+    // { to }) must NOT send `undefined` to PostgREST, which errors with
+    // "invalid input syntax for type date: undefined" and made the whole
+    // calendar fetch throw (so no planned session ever loaded).
+    if (range?.from) {
+      query = query.gte('scheduled_date', range.from);
+    }
+    if (range?.to) {
+      query = query.lte('scheduled_date', range.to);
     }
 
     const { data, error } = await query;
