@@ -69,6 +69,14 @@ export default function CalendarScreen() {
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
   const startPadding = (monthStart.getDay() + 6) % 7;
   const paddedDays = [...Array(startPadding).fill(null), ...days];
+  // Chunk into rows of exactly 7 so the grid stays aligned with the weekday
+  // header. A %-width flexWrap grid rounded to 6 columns on some screens,
+  // shifting every day one column right and leaving the Sunday column empty.
+  const trailingPadding = (7 - (paddedDays.length % 7)) % 7;
+  const gridDays = [...paddedDays, ...Array(trailingPadding).fill(null)];
+  const weeks = Array.from({ length: gridDays.length / 7 }, (_, weekIndex) =>
+    gridDays.slice(weekIndex * 7, weekIndex * 7 + 7)
+  );
 
   const sessionVideoIds = useMemo(
     () => sessions.map((session) => session.videoId),
@@ -196,51 +204,56 @@ export default function CalendarScreen() {
         </View>
 
         <View style={styles.daysGrid}>
-          {paddedDays.map((day, index) => {
-            if (!day) return <View key={`empty-${index}`} style={styles.dayCell} />;
+          {weeks.map((week, weekIndex) => (
+            <View key={`week-${weekIndex}`} style={styles.weekRow}>
+              {week.map((day, dayIndex) => {
+                const index = weekIndex * 7 + dayIndex;
+                if (!day) return <View key={`empty-${index}`} style={styles.dayCell} />;
 
-            const selected = isSameDay(day, selectedDate);
-            const today = isToday(day);
-            const completed = hasCompleted(day);
-            const planned = hasPlanned(day);
+                const selected = isSameDay(day, selectedDate);
+                const today = isToday(day);
+                const completed = hasCompleted(day);
+                const planned = hasPlanned(day);
 
-            return (
-              <AnimatedSelect
-                key={day.toISOString()}
-                selected={selected}
-                selectionHaptic={!selected}
-                selectionPop={false}
-                style={styles.dayCell}
-                pressScale={0.92}
-                onPress={() => setSelectedDate(day)}
-              >
-                <View
-                  style={[
-                    styles.dayInner,
-                    today && !selected && styles.dayToday,
-                    selected && styles.daySelected,
-                  ]}
-                >
-                  <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
-                    {format(day, 'd')}
-                  </Text>
-                  {(planned || completed) && (
-                    <View style={styles.dotRow}>
-                      {planned ? (
-                        <View
-                          style={[
-                            styles.plannedDot,
-                            selected && styles.plannedDotSelected,
-                          ]}
-                        />
-                      ) : null}
-                      {completed ? <View style={styles.completedDot} /> : null}
+                return (
+                  <AnimatedSelect
+                    key={day.toISOString()}
+                    selected={selected}
+                    selectionHaptic={!selected}
+                    selectionPop={false}
+                    style={styles.dayCell}
+                    pressScale={0.92}
+                    onPress={() => setSelectedDate(day)}
+                  >
+                    <View
+                      style={[
+                        styles.dayInner,
+                        today && !selected && styles.dayToday,
+                        selected && styles.daySelected,
+                      ]}
+                    >
+                      <Text style={[styles.dayText, selected && styles.dayTextSelected]}>
+                        {format(day, 'd')}
+                      </Text>
+                      {(planned || completed) && (
+                        <View style={styles.dotRow}>
+                          {planned ? (
+                            <View
+                              style={[
+                                styles.plannedDot,
+                                selected && styles.plannedDotSelected,
+                              ]}
+                            />
+                          ) : null}
+                          {completed ? <View style={styles.completedDot} /> : null}
+                        </View>
+                      )}
                     </View>
-                  )}
-                </View>
-              </AnimatedSelect>
-            );
-          })}
+                  </AnimatedSelect>
+                );
+              })}
+            </View>
+          ))}
         </View>
       </View>
 
@@ -375,9 +388,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.textMuted,
       fontSize: 11,
     },
-    daysGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+    daysGrid: {},
+    weekRow: { flexDirection: 'row' },
     dayCell: {
-      width: `${100 / 7}%` as unknown as number,
+      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: spacing.xs,
