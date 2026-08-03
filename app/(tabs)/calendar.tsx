@@ -83,10 +83,10 @@ export default function CalendarScreen() {
       const todayStr = format(new Date(), 'yyyy-MM-dd');
       const [logs, planned, prefs, upcoming] = await Promise.all([
         api.sessions.getLogs(user.id),
-        api.sessions.getScheduled(user.id, {
-          from: format(monthStart, 'yyyy-MM-dd'),
-          to: format(monthEnd, 'yyyy-MM-dd'),
-        }),
+        // Fetch ALL planned sessions (not just the displayed month) so séances
+        // scheduled for other months stay visible after a cold start — same as
+        // the Home screen. Month filtering is done client-side below.
+        api.sessions.getScheduled(user.id),
         api.notifications.getPreferences().catch(() => null),
         api.sessions.getScheduled(user.id, { from: todayStr }),
       ]);
@@ -109,7 +109,7 @@ export default function CalendarScreen() {
     } catch {
       setSessions([]);
     }
-  }, [user?.id, monthStart, monthEnd, t]);
+  }, [user?.id, t]);
 
   useFocusEffect(
     useCallback(() => {
