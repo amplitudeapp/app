@@ -203,7 +203,7 @@ export const fr = {
     structureComplementaryMany: '{{count}} Trainings complémentaires',
     structureGuidedMeta: '{{duration}} · Guidé',
     structureMobilityMeta: '{{duration}} · Guidé',
-    structureComplementaryMeta: '10–20 min · Séries & reps',
+    structureComplementaryMeta: '20–30 min · Séries & reps',
     filters: {
       all: 'Toutes',
     },
