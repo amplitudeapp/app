@@ -28,6 +28,7 @@ import type { AppShadows } from '../../src/theme/shadows';
 
 import { exitSession } from '../../src/navigation/sessionNavigation';
 import { cancelPlannedSessionReminder } from '../../src/lib/scheduledSessionReminders';
+import { refreshHomeSessionCache, markSessionsMutated } from '../../src/lib/homeSessionCache';
 import { ProgramCompleteSheet } from '../../src/components/home/ProgramCompleteSheet';
 import {
   isProgramComplete,
@@ -184,6 +185,13 @@ export default function SessionScreen() {
 
         const logs = await api.sessions.getLogs(user.id);
         await syncActiveProgramsFromLogs(user, logs, updateUser);
+
+        // Push the fresh session data into the shared Home cache and flag a
+        // mutation, so the progress ring, weekly stats and history reflect this
+        // completion immediately instead of waiting out the focus-refetch
+        // throttles (root cause of the "reste à 0 %" / missing history bug).
+        await refreshHomeSessionCache(user.id);
+        markSessionsMutated();
 
         setCompleted(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

@@ -10,6 +10,19 @@ type HomeSessionCache = {
 let cache: HomeSessionCache = { userId: null, logs: [], scheduled: [] };
 const listeners = new Set<() => void>();
 
+// Bumped whenever a session is created/completed. Throttled read surfaces that
+// don't subscribe to this store (e.g. the History tab) check this counter to
+// bypass their own refetch throttle right after a completion.
+let sessionsMutationCount = 0;
+
+export function markSessionsMutated(): void {
+  sessionsMutationCount += 1;
+}
+
+export function getSessionsMutationCount(): number {
+  return sessionsMutationCount;
+}
+
 function notify() {
   listeners.forEach((listener) => listener());
 }

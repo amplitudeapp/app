@@ -25,6 +25,7 @@ import { useProgressPhotoUrls } from '../../src/hooks/useProgressPhotoUrls';
 import { useMethods } from '../../src/hooks/useContent';
 import { useAuth } from '../../src/context/AuthContext';
 import { api } from '../../src/services/api/client';
+import { getSessionsMutationCount } from '../../src/lib/homeSessionCache';
 import { contentService } from '../../src/services/supabase/content';
 import { formatDuration } from '../../src/lib/format';
 import { formatWorkoutSummary } from '../../src/lib/workoutHistory';
@@ -62,6 +63,7 @@ export default function ProgressScreen() {
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const lastSessionFetchRef = useRef<number>(0);
+  const lastMutationRef = useRef<number>(0);
 
   const selectedMethod = methods.find((method) => method.id === selectedMethodId);
 
@@ -91,6 +93,7 @@ export default function ProgressScreen() {
     setMeasurements([]);
     setSelectedMethodId(null);
     lastSessionFetchRef.current = 0;
+    lastMutationRef.current = 0;
   }, [user?.id]);
 
   useFocusEffect(
@@ -109,7 +112,16 @@ export default function ProgressScreen() {
     useCallback(() => {
       if (!user?.id) return;
       const now = Date.now();
-      if (now - lastSessionFetchRef.current < 30_000 && sessions.length > 0) return;
+      // Bypass the 30s throttle when a session was just completed elsewhere, so
+      // a freshly-finished séance shows up in the history immediately.
+      const mutationCount = getSessionsMutationCount();
+      if (
+        now - lastSessionFetchRef.current < 30_000 &&
+        sessions.length > 0 &&
+        mutationCount === lastMutationRef.current
+      )
+        return;
+      lastMutationRef.current = mutationCount;
 
       let cancelled = false;
       setLoadingSessions(true);
