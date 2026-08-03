@@ -373,9 +373,9 @@ export default function ProgressScreen() {
       <ProgressMeasureSheet
         visible={sheetVisible}
         onClose={() => setSheetVisible(false)}
-        onPhotoReady={(presetKey, imageUri, methodId) => {
+        onPhotoReady={(presetKey, imageUri) => {
           setSheetVisible(false);
-          setPendingAngleMeasure(presetKey, imageUri, methodId);
+          setPendingAngleMeasure(presetKey, imageUri, selectedMethodId ?? '');
           InteractionManager.runAfterInteractions(() => {
             router.push({
               pathname: '/measure-angle',

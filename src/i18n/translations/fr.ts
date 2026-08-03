@@ -259,8 +259,9 @@ export const fr = {
     noPhotosInPeriod: 'Aucune photo sur cette période.',
     measureSheet: {
       title: 'Nouvelle mesure',
-      subtitle: 'Choisissez une méthode, puis ajoutez une photo.',
+      subtitle: 'Choisissez une posture, puis ajoutez une photo.',
       method: 'Méthode',
+      posture: 'Posture',
       takePhoto: 'Prendre une photo',
       importGallery: 'Importer depuis la galerie',
       permissionTitle: 'Permission requise',

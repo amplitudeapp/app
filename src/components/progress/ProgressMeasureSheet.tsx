@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -21,35 +21,34 @@ import type { AppShadows } from '../../theme/shadows';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
 import { useTranslation } from '../../context/LocaleContext';
-import { useMethods } from '../../hooks/useContent';
-import { getPresetKeyForMethodGoal } from '../../lib/angleMeasure';
+import { getLocalizedProgressExercises } from '../../lib/angleMeasure';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-  onPhotoReady: (presetKey: string, imageUri: string, methodId: string) => void;
+  /** presetKey = the measured posture (split / pancake / backbend / hip) */
+  onPhotoReady: (presetKey: string, imageUri: string) => void;
 };
 
 export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { methods } = useMethods();
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null);
 
-  const selectedMethod = methods.find((method) => method.id === selectedMethodId);
-  const presetKey = selectedMethod
-    ? getPresetKeyForMethodGoal(selectedMethod.goal)
-    : null;
+  // The user picks WHICH posture to measure, so the goniometer layout matches
+  // (fixes the "always Grand Écart" bug — postures are no longer inferred from
+  // the content method's free-text goal).
+  const postures = useMemo(() => getLocalizedProgressExercises(t), [t]);
+  const [selectedPresetKey, setSelectedPresetKey] = useState<string>('split');
 
   useEffect(() => {
     if (visible) {
-      setSelectedMethodId(methods[0]?.id ?? null);
+      setSelectedPresetKey('split');
       Animated.parallel([
         Animated.spring(translateY, {
           toValue: 0,
@@ -77,10 +76,10 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
         }),
       ]).start();
     }
-  }, [visible, translateY, backdropOpacity, methods]);
+  }, [visible, translateY, backdropOpacity]);
 
   async function pickImage(source: 'camera' | 'library') {
-    if (!presetKey || !selectedMethodId) return;
+    if (!selectedPresetKey) return;
 
     const perm =
       source === 'camera'
@@ -109,7 +108,7 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
     if (result.canceled || !result.assets[0]?.uri) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onPhotoReady(presetKey, result.assets[0].uri, selectedMethodId);
+    onPhotoReady(selectedPresetKey, result.assets[0].uri);
   }
 
   return (
@@ -133,18 +132,18 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
           <Text style={styles.title}>{t('progress.measureSheet.title')}</Text>
           <Text style={styles.subtitle}>{t('progress.measureSheet.subtitle')}</Text>
 
-          <Text style={styles.sectionLabel}>{t('progress.measureSheet.method')}</Text>
+          <Text style={styles.sectionLabel}>{t('progress.measureSheet.posture')}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.methodRow}
           >
-            {methods.map((method) => (
+            {postures.map((posture) => (
               <Chip
-                key={method.id}
-                label={method.title}
-                active={selectedMethodId === method.id}
-                onPress={() => setSelectedMethodId(method.id)}
+                key={posture.presetKey}
+                label={posture.label}
+                active={selectedPresetKey === posture.presetKey}
+                onPress={() => setSelectedPresetKey(posture.presetKey)}
               />
             ))}
           </ScrollView>
@@ -152,7 +151,7 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
           <Button
             title={t('progress.measureSheet.takePhoto')}
             onPress={() => pickImage('camera')}
-            disabled={!selectedMethodId}
+            disabled={!selectedPresetKey}
             fullWidth
             style={styles.cta}
           />
@@ -160,7 +159,7 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
             title={t('progress.measureSheet.importGallery')}
             variant="secondary"
             onPress={() => pickImage('library')}
-            disabled={!selectedMethodId}
+            disabled={!selectedPresetKey}
             fullWidth
           />
         </Animated.View>

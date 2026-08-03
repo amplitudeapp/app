@@ -258,8 +258,9 @@ export const en = {
     noPhotosInPeriod: 'No photos in this period.',
     measureSheet: {
       title: 'New measurement',
-      subtitle: 'Choose a method, then add a photo.',
+      subtitle: 'Choose a posture, then add a photo.',
       method: 'Method',
+      posture: 'Posture',
       takePhoto: 'Take a photo',
       importGallery: 'Import from gallery',
       permissionTitle: 'Permission required',
