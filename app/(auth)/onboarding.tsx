@@ -142,7 +142,9 @@ export default function OnboardingScreen() {
       //    syncPushTokenRegistration makes 2 network calls (Expo servers + Edge Function)
       //    — keeping them off the critical path shaves 1–4s from the freeze.
       if (notifGranted) {
-        void syncPushTokenRegistration();
+        void syncPushTokenRegistration().catch((error) => {
+          console.warn('[Push] registration failed:', error);
+        });
       }
       void prefetchContent(user.activeProgramIds, user.currentProgramId).then(() =>
         prefetchHomeSessionCache(user.id)

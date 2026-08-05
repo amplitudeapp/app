@@ -243,7 +243,11 @@ export default function SettingsScreen() {
     if (value) {
       const granted = await notificationService.requestPermissions();
       if (granted) {
-        await syncPushTokenRegistration();
+        try {
+          await syncPushTokenRegistration();
+        } catch (error) {
+          console.warn('[Push] registration failed:', error);
+        }
       }
     }
     try {
