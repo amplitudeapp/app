@@ -3,7 +3,7 @@
     "name": "Amplitude",
     "slug": "amplitude",
     "owner": "valgustdesign",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/brand-logo.png",
     "scheme": "amplitude",
