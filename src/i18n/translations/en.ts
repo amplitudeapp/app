@@ -192,6 +192,7 @@ export const en = {
     levels: {
       'grands-debutants': 'Complete beginners',
       debutants: 'Beginners',
+      'debutants-intermediaires': 'Beginners / intermediate',
       'debutants-confirmes': 'Advanced beginners',
       intermediaires: 'Intermediate',
       'tous-niveaux': 'All levels',

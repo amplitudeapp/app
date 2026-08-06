@@ -45,6 +45,7 @@ export interface CommunityMemberProfile {
 export const VIDEO_LEVELS = [
   'grands-debutants',
   'debutants',
+  'debutants-intermediaires',
   'debutants-confirmes',
   'intermediaires',
   'tous-niveaux',
