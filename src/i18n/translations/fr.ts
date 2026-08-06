@@ -181,6 +181,16 @@ export const fr = {
     progressProgram: '{{completed}}/{{total}} séances du programme · {{pct}}%',
   },
   weekDays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+  library: {
+    title: 'Tous les cours',
+    open: 'Voir tous les cours',
+    empty: 'Aucun cours ne correspond à ce filtre.',
+    filters: {
+      all: 'Tous',
+      withoutEquipment: 'Sans matériel',
+      withEquipment: 'Avec matériel',
+    },
+  },
   programs: {
     title: 'Méthodes',
     backLabel: 'Programmes',

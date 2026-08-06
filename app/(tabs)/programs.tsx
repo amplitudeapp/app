@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResponsive, SIDEBAR_WIDTH } from '../../src/hooks/useResponsive';
@@ -22,11 +23,13 @@ import { spacing, typography } from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
+import { useTheme } from '../../src/context/ThemeContext';
 import { useTranslation } from '../../src/context/LocaleContext';
 type ProgramsScreenTab = 'all' | 'inProgress';
 
 export default function ProgramsScreen() {
   const styles = useThemedStyles(createStyles);
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { isTablet, isLandscape, screenWidth } = useResponsive();
   const gridColumns = isTablet ? (isLandscape ? 3 : 2) : 1;
@@ -86,6 +89,18 @@ export default function ProgramsScreen() {
       showsVerticalScrollIndicator={false}
     >
       <ScreenHeader title={t('programs.title')} large />
+
+      {/* The full catalogue is the only place with enough courses for the
+          with/without equipment filter to be useful. */}
+      <TouchableOpacity
+        style={styles.libraryLink}
+        onPress={() => router.push('/library')}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="albums-outline" size={18} color={colors.accentText} />
+        <Text style={styles.libraryLinkText}>{t('library.open')}</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+      </TouchableOpacity>
 
       <TabBar tabs={screenTabs} active={screenTab} onChange={setScreenTab} />
 
@@ -156,6 +171,17 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
       ...typography.body,
       color: colors.textSecondary,
       marginTop: spacing.md,
+    },
+    libraryLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+    },
+    libraryLinkText: {
+      ...typography.body,
+      color: colors.text,
+      flex: 1,
     },
   });
 }

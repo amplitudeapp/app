@@ -180,6 +180,16 @@ export const en = {
     progressProgram: '{{completed}}/{{total}} program sessions · {{pct}}%',
   },
   weekDays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+  library: {
+    title: 'All courses',
+    open: 'See all courses',
+    empty: 'No course matches this filter.',
+    filters: {
+      all: 'All',
+      withoutEquipment: 'No equipment',
+      withEquipment: 'With equipment',
+    },
+  },
   programs: {
     title: 'Methods',
     backLabel: 'Programs',

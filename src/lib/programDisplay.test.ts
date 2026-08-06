@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterMethodsByLevel,
+  filterVideosByEquipment,
   getMethodLevelFilters,
   getProgramSubtitleLabel,
 } from './programDisplay';
@@ -46,6 +47,32 @@ describe('getMethodLevelFilters', () => {
     const filters = getMethodLevelFilters([{ subtitle: '' }, { subtitle: 'Débutants' }], 'Tous');
 
     expect(filters.map((f) => f.key)).toEqual(['all', 'Débutants']);
+  });
+});
+
+describe('filterVideosByEquipment (AMELIO-3)', () => {
+  const videos = [
+    { id: 'a', requiresEquipment: true },
+    { id: 'b', requiresEquipment: false },
+    { id: 'c', requiresEquipment: false },
+  ];
+
+  it('returns everything by default', () => {
+    expect(filterVideosByEquipment(videos, 'all')).toHaveLength(3);
+  });
+
+  it('keeps only the courses needing equipment', () => {
+    expect(filterVideosByEquipment(videos, 'with').map((v) => v.id)).toEqual(['a']);
+  });
+
+  it('keeps only the courses needing nothing', () => {
+    expect(filterVideosByEquipment(videos, 'without').map((v) => v.id)).toEqual(['b', 'c']);
+  });
+
+  it('does not mutate the source list', () => {
+    filterVideosByEquipment(videos, 'with');
+
+    expect(videos).toHaveLength(3);
   });
 });
 

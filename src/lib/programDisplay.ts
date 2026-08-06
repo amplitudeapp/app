@@ -18,6 +18,19 @@ export function getMethodLevelFilters(
   return [{ key: 'all', label: allLabel }, ...labels.map((label) => ({ key: label, label }))];
 }
 
+export type EquipmentFilter = 'all' | 'with' | 'without';
+
+/** Filtre catalogue « avec / sans matériel » (propriété de la vidéo). */
+export function filterVideosByEquipment<T extends { requiresEquipment: boolean }>(
+  videos: T[],
+  filter: EquipmentFilter
+): T[] {
+  if (filter === 'all') return videos;
+  return videos.filter((video) =>
+    filter === 'with' ? video.requiresEquipment : !video.requiresEquipment
+  );
+}
+
 export function filterMethodsByLevel<T extends { subtitle: string }>(
   methods: T[],
   filterKey: string
