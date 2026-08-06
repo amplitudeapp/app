@@ -24,13 +24,20 @@ export type AnglePreset = {
   defaultPoints: [Point2, Point2, Point2];
 };
 
+/**
+ * Reference points are posture-specific: B is always the vertex the angle is
+ * measured at. Labels here are the fallback used when a translation key is
+ * missing — the displayed ones come from i18n (getLocalizedAnglePreset).
+ * defaultPoints are the starting positions of the three handles, so they must
+ * match the body parts named in pointLabels.
+ */
 export const ANGLE_PRESETS: Record<string, AnglePreset> = {
   split: {
     measurementType: 'split',
     label: 'Grand écart',
-    pointLabels: ['Point A', 'Bassin', 'Point C'],
+    pointLabels: ['Cheville gauche', 'Bassin', 'Cheville droite'],
     guide:
-      'Photo de profil, corps entier visible. Placez le bassin (sommet), puis chaque cheville le long des jambes.',
+      'Photo de profil, corps entier visible. Placez le bassin (sommet), puis la cheville gauche et la cheville droite.',
     defaultPoints: [
       { x: 0.28, y: 0.72 },
       { x: 0.5, y: 0.45 },
@@ -40,35 +47,35 @@ export const ANGLE_PRESETS: Record<string, AnglePreset> = {
   pancake: {
     measurementType: 'pancake',
     label: 'Pancake',
-    pointLabels: ['Cheville', 'Bassin', 'Buste'],
+    pointLabels: ['Cheville gauche', 'Tête', 'Cheville droite'],
     guide:
-      'Photo de profil en pancake. Le bassin est le sommet : alignez cheville et buste/tête.',
+      'Photo de face, jambes écartées. Placez la tête (sommet), puis chaque cheville.',
     defaultPoints: [
-      { x: 0.35, y: 0.75 },
-      { x: 0.5, y: 0.55 },
-      { x: 0.68, y: 0.35 },
+      { x: 0.22, y: 0.78 },
+      { x: 0.5, y: 0.58 },
+      { x: 0.78, y: 0.78 },
     ],
   },
   backbend: {
     measurementType: 'backbend',
     label: 'Backbend',
-    pointLabels: ['Genou', 'Hanche', 'Épaule'],
-    guide: 'Photo de profil. Mesurez l’angle hanche entre cuisse et buste.',
+    pointLabels: ['Mains', 'Bassin', 'Pieds'],
+    guide: 'Photo de profil en pont. Placez le bassin (sommet), puis les mains et les pieds.',
     defaultPoints: [
-      { x: 0.4, y: 0.7 },
-      { x: 0.48, y: 0.48 },
-      { x: 0.55, y: 0.25 },
+      { x: 0.25, y: 0.8 },
+      { x: 0.5, y: 0.35 },
+      { x: 0.75, y: 0.8 },
     ],
   },
   hip: {
     measurementType: 'hip',
-    label: 'Ouverture hanche',
-    pointLabels: ['Genou', 'Hanche', 'Épaule'],
-    guide: 'Photo face ou profil. Sommet sur la hanche.',
+    label: 'Ouverture de hanches',
+    pointLabels: ['Cheville gauche', 'Bassin', 'Cheville droite'],
+    guide: 'Photo de face. Placez le bassin (sommet), puis chaque cheville.',
     defaultPoints: [
-      { x: 0.38, y: 0.65 },
+      { x: 0.28, y: 0.72 },
       { x: 0.5, y: 0.45 },
-      { x: 0.58, y: 0.28 },
+      { x: 0.72, y: 0.78 },
     ],
   },
 };
@@ -93,7 +100,7 @@ export const PROGRESS_EXERCISES: ProgressExercise[] = [
   { presetKey: 'split', type: 'split', label: 'Grand écart', icon: 'resize-outline' },
   { presetKey: 'pancake', type: 'pancake', label: 'Pancake', icon: 'remove-outline' },
   { presetKey: 'backbend', type: 'backbend', label: 'Backbend', icon: 'infinite-outline' },
-  { presetKey: 'hip', type: 'hip', label: 'Ouverture hanche', icon: 'body-outline' },
+  { presetKey: 'hip', type: 'hip', label: 'Ouverture de hanches', icon: 'body-outline' },
 ];
 
 export function getExerciseByType(type: ProgressMeasurement['type']): ProgressExercise | undefined {
