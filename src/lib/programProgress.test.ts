@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  computeOverallSessionStats,
   computeProgramProgress,
   filterLogsInCurrentWeek,
   WEEKLY_SESSION_GOAL,
@@ -63,6 +64,47 @@ function makeLog(videoId: string, completedAt: string, durationSeconds = 1800): 
 }
 
 const MONDAY = '2026-08-03T09:00:00.000Z';
+
+describe('computeOverallSessionStats', () => {
+  const now = new Date('2026-08-05T12:00:00.000Z');
+
+  it('counts every session whatever its program (RETOURS-1)', () => {
+    const logs = [
+      makeLog('v1', '2026-08-03T12:00:00.000Z'),
+      { ...makeLog('v2', '2026-08-04T12:00:00.000Z'), programId: 'another-program' },
+      { ...makeLog('v3', '2026-07-20T12:00:00.000Z'), programId: 'a-third-program' },
+    ];
+
+    expect(computeOverallSessionStats(logs, now).totalSessions).toBe(3);
+  });
+
+  it('averages the duration across all sessions', () => {
+    const logs = [
+      makeLog('v1', '2026-08-03T12:00:00.000Z', 1200),
+      makeLog('v2', '2026-08-04T12:00:00.000Z', 1800),
+    ];
+
+    expect(computeOverallSessionStats(logs, now).averageDurationSeconds).toBe(1500);
+  });
+
+  it('reports zeroes rather than crashing without any session', () => {
+    expect(computeOverallSessionStats([], now)).toEqual({
+      totalSessions: 0,
+      averageDurationSeconds: 0,
+      sessionsThisWeek: 0,
+    });
+  });
+
+  it('counts this week across programs too', () => {
+    const logs = [
+      makeLog('v1', '2026-08-03T12:00:00.000Z'),
+      { ...makeLog('v2', '2026-08-04T12:00:00.000Z'), programId: 'another-program' },
+      makeLog('v3', '2026-07-20T12:00:00.000Z'),
+    ];
+
+    expect(computeOverallSessionStats(logs, now).sessionsThisWeek).toBe(2);
+  });
+});
 
 describe('filterLogsInCurrentWeek', () => {
   // The window is a Monday–Sunday week in the device's local timezone, which is

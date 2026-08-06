@@ -47,6 +47,34 @@ export function getProgramDurationWeeks(program: Pick<Program, 'durationWeeks'>)
     : 0;
 }
 
+export interface OverallSessionStats {
+  totalSessions: number;
+  averageDurationSeconds: number;
+  sessionsThisWeek: number;
+}
+
+/**
+ * Counts every session the user logged, whatever the program — the same scope
+ * as the Stats tab. The home tiles used to be scoped to the active program and
+ * to its last restart, which is why the two screens disagreed.
+ */
+export function computeOverallSessionStats(
+  logs: SessionLog[],
+  now: Date = new Date()
+): OverallSessionStats {
+  const totalSessions = logs.length;
+  const averageDurationSeconds =
+    totalSessions > 0
+      ? Math.round(logs.reduce((sum, log) => sum + log.durationSeconds, 0) / totalSessions)
+      : 0;
+
+  return {
+    totalSessions,
+    averageDurationSeconds,
+    sessionsThisWeek: filterLogsInCurrentWeek(logs, now).length,
+  };
+}
+
 export interface ProgramProgressStats {
   /** Séances réalisées / séances attendues sur toute la durée du programme (0–1) */
   programProgress: number;

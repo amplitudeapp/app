@@ -25,6 +25,7 @@ import {
 } from '../../src/lib/programSessions';
 import { formatDuration } from '../../src/lib/format';
 import {
+  computeOverallSessionStats,
   computeProgramProgress,
   WEEKLY_SESSION_GOAL,
 } from '../../src/lib/programProgress';
@@ -72,6 +73,13 @@ export default function HomeScreen() {
     if (!primaryProgram || primaryVideos.length === 0) return null;
     return computeProgramProgress(primaryProgram, primaryVideos, primaryRunLogs);
   }, [logsReady, runLogsReady, primaryProgram, primaryVideos, primaryRunLogs]);
+
+  // Tiles count every session, like the Stats tab — the client reported the two
+  // screens showing different numbers for the same data.
+  const overallStats = useMemo(
+    () => (logsReady ? computeOverallSessionStats(sessionLogs) : null),
+    [logsReady, sessionLogs]
+  );
 
   const signatureVideos = useMemo(
     () => (primaryProgram ? getProgramSignatureVideos(primaryProgram, primaryVideos) : []),
@@ -239,7 +247,7 @@ export default function HomeScreen() {
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Ionicons name="flame-outline" size={20} color={colors.accentText} />
-            <Text style={styles.statValue}>{progressStats?.totalProgramSessions ?? '—'}</Text>
+            <Text style={styles.statValue}>{overallStats?.totalSessions ?? '—'}</Text>
             <Text style={styles.statLabel}>{t('home.sessions')}</Text>
           </View>
           <View style={styles.statCard}>
@@ -247,8 +255,8 @@ export default function HomeScreen() {
             <Text style={styles.statValue}>
               {/* Never substitute a video's own duration for a missing average:
                   it made the tile look like it changed on its own. */}
-              {progressStats && progressStats.averageDurationSeconds > 0
-                ? formatDuration(progressStats.averageDurationSeconds) || '—'
+              {overallStats && overallStats.averageDurationSeconds > 0
+                ? formatDuration(overallStats.averageDurationSeconds) || '—'
                 : '—'}
             </Text>
             <Text style={styles.statLabel}>{t('home.avgDuration')}</Text>
@@ -256,8 +264,8 @@ export default function HomeScreen() {
           <View style={styles.statCard}>
             <Ionicons name="trophy-outline" size={20} color={colors.accentText} />
             <Text style={styles.statValue}>
-              {progressStats
-                ? `${progressStats.sessionsThisWeek}/${WEEKLY_SESSION_GOAL}`
+              {overallStats
+                ? `${overallStats.sessionsThisWeek}/${WEEKLY_SESSION_GOAL}`
                 : '—'}
             </Text>
             <Text style={styles.statLabel}>{t('home.thisWeekStat')}</Text>
