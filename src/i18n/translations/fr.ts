@@ -190,6 +190,13 @@ export const fr = {
       withoutEquipment: 'Sans matériel',
       withEquipment: 'Avec matériel',
     },
+    levels: {
+      'grands-debutants': 'Grands débutants',
+      debutants: 'Débutants',
+      'debutants-confirmes': 'Débutants confirmés',
+      intermediaires: 'Intermédiaires',
+      'tous-niveaux': 'Tous niveaux',
+    },
   },
   programs: {
     title: 'Méthodes',

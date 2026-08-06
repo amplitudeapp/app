@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   filterMethodsByLevel,
   filterVideosByEquipment,
+  filterVideosByLevel,
   getMethodLevelFilters,
   getProgramSubtitleLabel,
+  getVideoLevelFilters,
 } from './programDisplay';
 
 /**
@@ -73,6 +75,40 @@ describe('filterVideosByEquipment (AMELIO-3)', () => {
     filterVideosByEquipment(videos, 'with');
 
     expect(videos).toHaveLength(3);
+  });
+});
+
+describe('video levels (AMELIO-4)', () => {
+  const videos = [
+    { id: 'a', level: 'tous-niveaux' as const },
+    { id: 'b', level: 'grands-debutants' as const },
+    { id: 'c', level: 'debutants' as const },
+    { id: 'd', level: undefined },
+    { id: 'e', level: 'grands-debutants' as const },
+  ];
+
+  it('lists the levels actually used, in teaching order rather than alphabetical', () => {
+    const keys = getVideoLevelFilters(videos, 'Tous').map((f) => f.key);
+
+    expect(keys).toEqual(['all', 'grands-debutants', 'debutants', 'tous-niveaux']);
+  });
+
+  it('puts "grands débutants" first, before "débutants"', () => {
+    const keys = getVideoLevelFilters(videos, 'Tous').map((f) => f.key);
+
+    expect(keys.indexOf('grands-debutants')).toBeLessThan(keys.indexOf('debutants'));
+  });
+
+  it('offers no level filter when none is set', () => {
+    expect(getVideoLevelFilters([{ id: 'x', level: undefined }], 'Tous')).toHaveLength(1);
+  });
+
+  it('keeps only the courses of the chosen level', () => {
+    expect(filterVideosByLevel(videos, 'grands-debutants').map((v) => v.id)).toEqual(['b', 'e']);
+  });
+
+  it('returns everything for the "all" key, including courses without a level', () => {
+    expect(filterVideosByLevel(videos, 'all')).toHaveLength(5);
   });
 });
 

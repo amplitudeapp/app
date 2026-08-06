@@ -41,6 +41,17 @@ export interface CommunityMemberProfile {
   shareStatsCommunity: boolean;
 }
 
+/** Ordre pédagogique, du plus accessible au plus avancé. */
+export const VIDEO_LEVELS = [
+  'grands-debutants',
+  'debutants',
+  'debutants-confirmes',
+  'intermediaires',
+  'tous-niveaux',
+] as const;
+
+export type VideoLevel = (typeof VIDEO_LEVELS)[number];
+
 export interface Video {
   id: string;
   title: string;
@@ -48,6 +59,8 @@ export interface Video {
   durationSeconds: number;
   /** true = matériel requis (icône sur la carte) */
   requiresEquipment: boolean;
+  /** Niveau pédagogique du cours — absent tant qu'il n'a pas été renseigné. */
+  level?: VideoLevel;
   thumbnailUrl: string;
   /** ID Vimeo (ex. "76979871") — source gérée via le SaaS puis sync Supabase */
   vimeoVideoId: string;

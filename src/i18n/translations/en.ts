@@ -189,6 +189,13 @@ export const en = {
       withoutEquipment: 'No equipment',
       withEquipment: 'With equipment',
     },
+    levels: {
+      'grands-debutants': 'Complete beginners',
+      debutants: 'Beginners',
+      'debutants-confirmes': 'Advanced beginners',
+      intermediaires: 'Intermediate',
+      'tous-niveaux': 'All levels',
+    },
   },
   programs: {
     title: 'Methods',

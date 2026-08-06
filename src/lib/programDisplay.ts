@@ -1,3 +1,5 @@
+import { VIDEO_LEVELS, VideoLevel } from '../types';
+
 /** Libellé badge carte / détail programme (partie avant le tiret du sous-titre). */
 export function getProgramSubtitleLabel(subtitle: string): string {
   return subtitle.split('—')[0].trim();
@@ -29,6 +31,36 @@ export function filterVideosByEquipment<T extends { requiresEquipment: boolean }
   return videos.filter((video) =>
     filter === 'with' ? video.requiresEquipment : !video.requiresEquipment
   );
+}
+
+export type VideoLevelFilter = VideoLevel | 'all';
+
+/**
+ * Only the levels actually used by the catalogue, kept in teaching order —
+ * sorting them alphabetically would bury « Grands débutants » in the middle.
+ */
+export function getVideoLevelFilters<T extends { level?: VideoLevel }>(
+  videos: T[],
+  allLabel: string,
+  labelFor: (level: VideoLevel) => string = (level) => level
+): { key: VideoLevelFilter; label: string }[] {
+  const used = new Set(videos.map((video) => video.level).filter(Boolean));
+
+  return [
+    { key: 'all' as const, label: allLabel },
+    ...VIDEO_LEVELS.filter((level) => used.has(level)).map((level) => ({
+      key: level,
+      label: labelFor(level),
+    })),
+  ];
+}
+
+export function filterVideosByLevel<T extends { level?: VideoLevel }>(
+  videos: T[],
+  filter: VideoLevelFilter
+): T[] {
+  if (filter === 'all') return videos;
+  return videos.filter((video) => video.level === filter);
 }
 
 export function filterMethodsByLevel<T extends { subtitle: string }>(

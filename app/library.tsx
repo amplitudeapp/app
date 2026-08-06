@@ -8,7 +8,13 @@ import { SessionCard } from '../src/components/session/SessionCard';
 import { Chip } from '../src/components/ui/Card';
 import { useVideos } from '../src/hooks/useContent';
 import { useTranslation } from '../src/context/LocaleContext';
-import { EquipmentFilter, filterVideosByEquipment } from '../src/lib/programDisplay';
+import {
+  EquipmentFilter,
+  filterVideosByEquipment,
+  filterVideosByLevel,
+  getVideoLevelFilters,
+  VideoLevelFilter,
+} from '../src/lib/programDisplay';
 import { spacing, radius, typography} from '../src/theme';
 import { AppColors } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
@@ -25,16 +31,22 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const { videos, loading } = useVideos();
   const [equipmentFilter, setEquipmentFilter] = useState<EquipmentFilter>('all');
+  const [levelFilter, setLevelFilter] = useState<VideoLevelFilter>('all');
 
-  const filters: { key: EquipmentFilter; label: string }[] = [
+  const equipmentFilters: { key: EquipmentFilter; label: string }[] = [
     { key: 'all', label: t('library.filters.all') },
     { key: 'without', label: t('library.filters.withoutEquipment') },
     { key: 'with', label: t('library.filters.withEquipment') },
   ];
 
+  const levelFilters = useMemo(
+    () => getVideoLevelFilters(videos, t('library.filters.all'), (level) => t(`library.levels.${level}`)),
+    [videos, t]
+  );
+
   const filteredVideos = useMemo(
-    () => filterVideosByEquipment(videos, equipmentFilter),
-    [videos, equipmentFilter]
+    () => filterVideosByLevel(filterVideosByEquipment(videos, equipmentFilter), levelFilter),
+    [videos, equipmentFilter, levelFilter]
   );
 
   const openVideo = (videoId: string) => {
@@ -58,13 +70,31 @@ export default function LibraryScreen() {
 
       <ScreenHeader title={t('library.title')} large />
 
+      {levelFilters.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filters}
+          contentContainerStyle={styles.filtersContent}
+        >
+          {levelFilters.map((filter) => (
+            <Chip
+              key={filter.key}
+              label={filter.label}
+              active={levelFilter === filter.key}
+              onPress={() => setLevelFilter(filter.key)}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.filters}
         contentContainerStyle={styles.filtersContent}
       >
-        {filters.map((filter) => (
+        {equipmentFilters.map((filter) => (
           <Chip
             key={filter.key}
             label={filter.label}

@@ -7,6 +7,8 @@ import {
   Program,
   Video,
   VideoExercise,
+  VIDEO_LEVELS,
+  VideoLevel,
   WorkoutSetLog,
   SessionLog,
   ProgressMeasurement,
@@ -124,6 +126,13 @@ export function mapProgram(
   };
 }
 
+/** Ignores any value the database might hold outside the known levels. */
+function parseVideoLevel(raw: string | null | undefined): VideoLevel | undefined {
+  return raw && (VIDEO_LEVELS as readonly string[]).includes(raw)
+    ? (raw as VideoLevel)
+    : undefined;
+}
+
 export function mapVideo(row: DatabaseVideo): Video {
   const vimeo = parseVimeoFields(row.vimeo_video_id, row.vimeo_hash);
 
@@ -133,6 +142,7 @@ export function mapVideo(row: DatabaseVideo): Video {
     description: row.description ?? '',
     durationSeconds: normalizeDurationSeconds(row.duration_seconds),
     requiresEquipment: Boolean(row.requires_equipment),
+    level: parseVideoLevel(row.level),
     thumbnailUrl: row.thumbnail_url ?? '',
     vimeoVideoId: vimeo.videoId,
     vimeoHash: vimeo.hash ?? undefined,
