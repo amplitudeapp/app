@@ -4,9 +4,54 @@ import { Program, SessionLog, Video } from '../types';
 /** Objectif affiché sur l'accueil et dans la philosophie produit */
 export const WEEKLY_SESSION_GOAL = 3;
 
+/**
+ * How many times the whole program has been repeated, driven by its
+ * least-completed session: a program is only one cycle further along once every
+ * required session has been done again. Repeating the same session does not
+ * move it forward on its own.
+ */
+export function computeProgramCycles(sessionVideos: Video[], logs: SessionLog[]): number {
+  if (sessionVideos.length === 0) return 0;
+
+  const countByVideoId = new Map<string, number>(sessionVideos.map((video) => [video.id, 0]));
+  for (const log of logs) {
+    const count = countByVideoId.get(log.videoId);
+    if (count !== undefined) {
+      countByVideoId.set(log.videoId, count + 1);
+    }
+  }
+
+  return Math.min(...countByVideoId.values());
+}
+
+/**
+ * Logs completed during the current Monday–Sunday week. Used both for the
+ * weekly goal and to decide which sessions show as done this week — without it
+ * a session stays ticked forever once it has been played.
+ */
+export function filterLogsInCurrentWeek(
+  logs: SessionLog[],
+  now: Date = new Date()
+): SessionLog[] {
+  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
+  const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
+  return logs.filter((log) =>
+    isWithinInterval(new Date(log.completedAt), { start: weekStart, end: weekEnd })
+  );
+}
+
+/** A program with no duration set must never be reported as finished. */
+export function getProgramDurationWeeks(program: Pick<Program, 'durationWeeks'>): number {
+  return Number.isFinite(program.durationWeeks) && program.durationWeeks > 0
+    ? program.durationWeeks
+    : 0;
+}
+
 export interface ProgramProgressStats {
-  /** Vidéos distinctes du programme terminées / total publié (0–1) */
+  /** Séances réalisées / séances attendues sur toute la durée du programme (0–1) */
   programProgress: number;
+  /** Répétitions complètes du programme achevées */
+  cyclesCompleted: number;
   /** Séances enregistrées cette semaine (lun–dim) / objectif hebdo (0–1) */
   weeklyProgress: number;
   currentWeek: number;
@@ -36,39 +81,20 @@ export function computeProgramProgress(
     }
   }
   const completedVideos = completedVideoIds.size;
+
+  // The program is meant to be repeated every week for its whole duration, so
+  // progress spans durationWeeks passes over every session — not a single one.
+  const durationWeeks = getProgramDurationWeeks(program);
+  const cyclesCompleted = computeProgramCycles(publishedVideos, programLogs);
+  const sessionsExpected = totalVideos * durationWeeks;
+  const sessionsDone = programLogs.filter((l) => programVideoIds.has(l.videoId)).length;
   const programProgress =
-    totalVideos > 0 ? Math.min(1, completedVideos / totalVideos) : 0;
+    sessionsExpected > 0 ? Math.min(1, sessionsDone / sessionsExpected) : 0;
 
-  const weekNumbers = [...new Set(publishedVideos.map((v) => v.weekNumber))].sort(
-    (a, b) => a - b
-  );
-  let currentWeek = 1;
-  if (weekNumbers.length === 0) {
-    currentWeek = 1;
-  } else {
-    let foundIncomplete = false;
-    for (const w of weekNumbers) {
-      const weekVideos = publishedVideos.filter((v) => v.weekNumber === w);
-      const weekComplete =
-        weekVideos.length > 0 &&
-        weekVideos.every((v) => completedVideoIds.has(v.id));
-      if (!weekComplete) {
-        currentWeek = w;
-        foundIncomplete = true;
-        break;
-      }
-    }
-    if (!foundIncomplete) {
-      currentWeek = program.durationWeeks;
-    }
-  }
+  const currentWeek =
+    durationWeeks > 0 ? Math.min(cyclesCompleted + 1, durationWeeks) : 1;
 
-  const now = new Date();
-  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
-  const sessionsThisWeek = programLogs.filter((l) =>
-    isWithinInterval(new Date(l.completedAt), { start: weekStart, end: weekEnd })
-  ).length;
+  const sessionsThisWeek = filterLogsInCurrentWeek(programLogs).length;
 
   const weeklyProgress = Math.min(1, sessionsThisWeek / WEEKLY_SESSION_GOAL);
 
@@ -81,6 +107,7 @@ export function computeProgramProgress(
 
   return {
     programProgress,
+    cyclesCompleted,
     weeklyProgress,
     currentWeek,
     completedVideos,

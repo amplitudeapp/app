@@ -1,4 +1,5 @@
 import { contentService } from '../services/supabase/content';
+import { computeProgramCycles, getProgramDurationWeeks } from './programProgress';
 import { filterLogsForProgramRun, getProgramRestartAt, restartProgram } from './programRestart';
 import { getProgramSessionVideos } from './programSessions';
 import type { Program, SessionLog, User, Video } from '../types';
@@ -12,6 +13,10 @@ export function resolveActiveProgramIds(
   return [];
 }
 
+/**
+ * A program is finished once every session has been repeated as many times as
+ * the program lasts — not after a single pass over each of them.
+ */
 export function isProgramComplete(
   program: Program,
   videos: Video[],
@@ -20,17 +25,10 @@ export function isProgramComplete(
   const sessionVideos = getProgramSessionVideos(program, videos);
   if (sessionVideos.length === 0) return false;
 
-  const completedVideoIds = new Set(
-    logs
-      .filter(
-        (log) =>
-          log.programId === program.id ||
-          sessionVideos.some((video) => video.id === log.videoId)
-      )
-      .map((log) => log.videoId)
-  );
+  const durationWeeks = getProgramDurationWeeks(program);
+  if (durationWeeks === 0) return false;
 
-  return sessionVideos.every((video) => completedVideoIds.has(video.id));
+  return computeProgramCycles(sessionVideos, logs) >= durationWeeks;
 }
 
 function sortProgramsByRecentActivity(programIds: string[], logs: SessionLog[]): string[] {

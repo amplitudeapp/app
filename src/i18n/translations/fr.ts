@@ -148,6 +148,7 @@ export const fr = {
     currentMethod: 'Méthode en cours',
     programSessionsProgress: '{{completed}}/{{total}} séances',
     programProgressPercent: '{{percent}} % de progression',
+    programWeek: 'Semaine {{week}}/{{total}}',
     resume: 'Reprendre',
     seeAllActive: 'Voir tout',
     sessionLogged: ', séance enregistrée',

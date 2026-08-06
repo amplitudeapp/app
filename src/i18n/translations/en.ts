@@ -147,6 +147,7 @@ export const en = {
     currentMethod: 'Current method',
     programSessionsProgress: '{{completed}}/{{total}} sessions',
     programProgressPercent: '{{percent}}% progress',
+    programWeek: 'Week {{week}}/{{total}}',
     resume: 'Resume',
     seeAllActive: 'See all',
     sessionLogged: ', session logged',

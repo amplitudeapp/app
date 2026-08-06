@@ -16,6 +16,7 @@ import { Badge } from '../../src/components/ui/Card';
 import { Button } from '../../src/components/ui/Button';
 import { formatDuration } from '../../src/lib/format';
 import { getProgramSubtitleLabel } from '../../src/lib/programDisplay';
+import { filterLogsInCurrentWeek } from '../../src/lib/programProgress';
 import { useAuth } from '../../src/context/AuthContext';
 import { useProgram } from '../../src/hooks/useContent';
 import {
@@ -84,8 +85,9 @@ export default function ProgramDetailScreen() {
   const subtitleLabel = getProgramSubtitleLabel(program.subtitle);
   const programSessionVideos = getProgramSessionVideos(program, videos);
   const programComplete = isProgramComplete(program, videos, runLogs);
+  // Ticked sessions reset every week: the program is meant to be repeated.
   const completedVideoIds = new Set(
-    runLogs
+    filterLogsInCurrentWeek(runLogs)
       .filter((log) => log.programId === program.id || programSessionVideos.some((v) => v.id === log.videoId))
       .map((log) => log.videoId)
   );

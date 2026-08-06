@@ -90,10 +90,57 @@ describe('isProgramComplete', () => {
   });
 
   it('counts a log matching a session video even when its programId differs', () => {
+    // durationWeeks 1 so that a single pass is a full cycle — the point here is
+    // the videoId match, not the number of repetitions.
+    const program = makeProgram({ durationWeeks: 1 });
     const videos = [makeVideo('v1'), makeVideo('v2')];
     const logs = [makeLog('v1'), makeLog('v2', { programId: 'other-program' })];
 
-    expect(isProgramComplete(makeProgram(), videos, logs)).toBe(true);
+    expect(isProgramComplete(program, videos, logs)).toBe(true);
+  });
+});
+
+describe('isProgramComplete over a multi-week program (RETOURS-3)', () => {
+  // Reported by the client: doing the 3 sessions once flagged the 12-week
+  // Signature program as finished, while the concept is to repeat them weekly.
+  const program = makeProgram({ durationWeeks: 12, signatureSessionIds: ['v1', 'v2', 'v3'] });
+  const videos = [makeVideo('v1'), makeVideo('v2'), makeVideo('v3')];
+
+  function logsForCycles(cycles: number): SessionLog[] {
+    return Array.from({ length: cycles }).flatMap((_, cycle) =>
+      videos.map((video) => ({
+        ...makeLog(video.id),
+        id: `log-${video.id}-${cycle}`,
+        completedAt: new Date(Date.UTC(2026, 7, 3 + cycle * 7)).toISOString(),
+      }))
+    );
+  }
+
+  it('is not complete after a single pass over every session', () => {
+    expect(isProgramComplete(program, videos, logsForCycles(1))).toBe(false);
+  });
+
+  it('is not complete after 11 of the 12 weekly cycles', () => {
+    expect(isProgramComplete(program, videos, logsForCycles(11))).toBe(false);
+  });
+
+  it('is complete once every session has been done 12 times', () => {
+    expect(isProgramComplete(program, videos, logsForCycles(12))).toBe(true);
+  });
+
+  it('is driven by the least-repeated session, not the most-repeated one', () => {
+    const logs = [
+      ...logsForCycles(12).filter((log) => log.videoId !== 'v3'),
+      { ...makeLog('v3'), id: 'log-v3-only-once' },
+    ];
+
+    expect(isProgramComplete(program, videos, logs)).toBe(false);
+  });
+
+  it('never reports complete when the duration is missing or invalid', () => {
+    const broken = makeProgram({ durationWeeks: 0, signatureSessionIds: ['v1'] });
+
+    expect(isProgramComplete(broken, [makeVideo('v1')], [makeLog('v1')])).toBe(false);
   });
 });
 

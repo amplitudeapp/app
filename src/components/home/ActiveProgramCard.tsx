@@ -58,7 +58,12 @@ export function ActiveProgramSummaryCard({
               {program.title}
             </Text>
             <Text style={styles.progressText}>
-              {t('home.programProgressPercent', { percent: progressPercent })}
+              {stats && stats.currentWeek > 0 && program.durationWeeks > 0
+                ? t('home.programWeek', {
+                    week: stats.currentWeek,
+                    total: program.durationWeeks,
+                  })
+                : t('home.programProgressPercent', { percent: progressPercent })}
             </Text>
           </View>
           <RingProgress progress={stats?.programProgress ?? 0} size={72} />

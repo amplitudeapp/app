@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeProgramProgress, WEEKLY_SESSION_GOAL } from './programProgress';
+import {
+  computeProgramProgress,
+  filterLogsInCurrentWeek,
+  WEEKLY_SESSION_GOAL,
+} from './programProgress';
 import type { Program, SessionLog, Video } from '../types';
 
 /**
@@ -59,6 +63,27 @@ function makeLog(videoId: string, completedAt: string, durationSeconds = 1800): 
 }
 
 const MONDAY = '2026-08-03T09:00:00.000Z';
+
+describe('filterLogsInCurrentWeek', () => {
+  // The window is a Monday–Sunday week in the device's local timezone, which is
+  // what a user expects. Dates here stay away from midnight so the assertions
+  // hold whatever timezone the test runs in.
+  const now = new Date('2026-08-05T12:00:00.000Z'); // Wednesday
+
+  it('keeps a session played earlier this week', () => {
+    const kept = filterLogsInCurrentWeek([makeLog('v1', '2026-08-03T12:00:00.000Z')], now);
+
+    expect(kept).toHaveLength(1);
+  });
+
+  it('drops a session played the previous week', () => {
+    expect(filterLogsInCurrentWeek([makeLog('v1', '2026-07-30T12:00:00.000Z')], now)).toEqual([]);
+  });
+
+  it('drops a session played next week', () => {
+    expect(filterLogsInCurrentWeek([makeLog('v1', '2026-08-11T12:00:00.000Z')], now)).toEqual([]);
+  });
+});
 
 describe('computeProgramProgress', () => {
   beforeEach(() => {
@@ -136,6 +161,56 @@ describe('computeProgramProgress', () => {
     const stats = computeProgramProgress(makeProgram(), [makeVideo('v1')], []);
 
     expect(stats.averageDurationSeconds).toBe(0);
+  });
+
+  it('spreads progress over the whole program duration, not a single pass (RETOURS-3)', () => {
+    const videos = [makeVideo('v1'), makeVideo('v2'), makeVideo('v3')];
+    const onePass = videos.map((v) => makeLog(v.id, MONDAY));
+
+    const stats = computeProgramProgress(makeProgram({ durationWeeks: 12 }), videos, onePass);
+
+    expect(stats.cyclesCompleted).toBe(1);
+    expect(stats.currentWeek).toBe(2);
+    expect(stats.programProgress).toBeCloseTo(1 / 12);
+  });
+
+  it('reaches full progress only once every session has been repeated each week', () => {
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    const logs = Array.from({ length: 4 }).flatMap((_, cycle) =>
+      videos.map((v) => makeLog(v.id, `2026-08-0${cycle + 1}T09:00:00.000Z`))
+    );
+
+    const stats = computeProgramProgress(makeProgram({ durationWeeks: 4 }), videos, logs);
+
+    expect(stats.cyclesCompleted).toBe(4);
+    expect(stats.programProgress).toBe(1);
+    expect(stats.currentWeek).toBe(4);
+  });
+
+  it('counts cycles from the least-repeated session', () => {
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    const logs = [
+      makeLog('v1', MONDAY),
+      makeLog('v1', '2026-08-04T09:00:00.000Z'),
+      makeLog('v1', '2026-08-05T09:00:00.000Z'),
+      makeLog('v2', MONDAY),
+    ];
+
+    const stats = computeProgramProgress(makeProgram({ durationWeeks: 12 }), videos, logs);
+
+    expect(stats.cyclesCompleted).toBe(1);
+  });
+
+  it('stays at zero progress when the program has no valid duration', () => {
+    const videos = [makeVideo('v1')];
+    const stats = computeProgramProgress(
+      makeProgram({ durationWeeks: 0 }),
+      videos,
+      [makeLog('v1', MONDAY)]
+    );
+
+    expect(stats.programProgress).toBe(0);
+    expect(stats.currentWeek).toBe(1);
   });
 
   it('counts only the sessions of the current calendar week (Monday to Sunday)', () => {

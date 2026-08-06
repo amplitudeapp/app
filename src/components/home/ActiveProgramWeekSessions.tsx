@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { SessionCard } from '../session/SessionCard';
 import { useProgram } from '../../hooks/useContent';
 import { useProgramRunLogs } from '../../hooks/useProgramRunLogs';
+import { filterLogsInCurrentWeek } from '../../lib/programProgress';
 import { getOrderedProgramSessionSections } from '../../lib/programSessions';
 import type { Method, SessionLog, Video } from '../../types';
 import { spacing, typography } from '../../theme';
@@ -35,10 +36,14 @@ export function ActiveProgramWeekSessions({
     ? methods.find((method) => method.id === program.methodId)?.title ?? program.title
     : undefined;
 
+  // Only this week's sessions show as done: the program repeats every week, so
+  // a session played last week must be offered again.
   const completedVideoIds = useMemo(() => {
     if (!program) return new Set<string>();
     return new Set(
-      runLogs.filter((log) => log.programId === program.id).map((log) => log.videoId)
+      filterLogsInCurrentWeek(runLogs)
+        .filter((log) => log.programId === program.id)
+        .map((log) => log.videoId)
     );
   }, [program, runLogs]);
 
