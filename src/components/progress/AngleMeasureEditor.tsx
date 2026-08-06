@@ -79,7 +79,7 @@ function DraggablePoint({
         <View style={[styles.point, { borderColor: color }]}>
           <Text style={[styles.pointLetter, { color }]}>{label}</Text>
         </View>
-        <Text style={styles.pointHint} numberOfLines={1}>
+        <Text style={styles.pointHint} numberOfLines={2}>
           {hint}
         </Text>
       </Animated.View>
@@ -204,7 +204,10 @@ function createStyles(colors: AppColors) {
     pointHint: {
       position: 'absolute',
       top: 38,
-      width: 90,
+      // Anatomical labels ("Cheville gauche") are longer than the generic ones
+      // they replaced, so they need the room — they were being truncated.
+      width: 120,
+      left: -42,
       textAlign: 'center',
       ...typography.caption,
       color: colors.textSecondary,
