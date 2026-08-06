@@ -123,7 +123,8 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     content: { ...typography.body, color: colors.text, lineHeight: 24 },
     image: {
       width: '100%',
-      height: 200,
+      // Progress photos are portrait; a fixed 200px height cropped them badly.
+      aspectRatio: 3 / 4,
       borderRadius: radius.md,
       marginTop: spacing.sm,
     },

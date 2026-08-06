@@ -256,6 +256,15 @@ export const en = {
     },
   },
   progress: {
+    shareToCommunity: 'Share with the community',
+    shareConfirmTitle: 'Share this photo?',
+    shareConfirmBody:
+      'It will be visible to every community member. Your original photo stays private; only a copy is published. You can delete the post at any time.',
+    shareConfirmAction: 'Share',
+    shareCaption: 'New measurement: {{label}} at {{angle}} 💪',
+    shareDoneTitle: 'Photo shared',
+    shareDoneBody: 'Your post is live in the community.',
+    shareFailed: 'Sharing failed. Please try again.',
     compare: {
       title: 'Before / after',
       open: 'Compare',

@@ -257,6 +257,15 @@ export const fr = {
     },
   },
   progress: {
+    shareToCommunity: 'Partager dans la communauté',
+    shareConfirmTitle: 'Partager cette photo ?',
+    shareConfirmBody:
+      'Elle sera visible par tous les membres de la communauté. Votre photo d’origine reste privée ; seule une copie est publiée. Vous pourrez supprimer la publication à tout moment.',
+    shareConfirmAction: 'Partager',
+    shareCaption: 'Nouvelle mesure : {{label}} à {{angle}} 💪',
+    shareDoneTitle: 'Photo partagée',
+    shareDoneBody: 'Votre publication est visible dans la communauté.',
+    shareFailed: 'Le partage a échoué. Réessayez.',
     compare: {
       title: 'Avant / après',
       open: 'Comparer',

@@ -10,9 +10,13 @@ import {
   Pressable,
   Dimensions,
 } from 'react-native';
+import { Alert } from 'react-native';
 import { format } from 'date-fns';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../context/AuthContext';
+import { api } from '../../services/api/client';
+import { shareProgressPhotoToCommunity } from '../../lib/communityPhotoShare';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ProgressMeasurement } from '../../types';
 import { formatAngle } from '../../lib/angleMeasure';
@@ -38,7 +42,48 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
   const { t, dateLocale } = useTranslation();
   const insets = useSafeAreaInsets();
   const [viewer, setViewer] = useState<ProgressMeasurement | null>(null);
+  const [sharing, setSharing] = useState(false);
   const router = useRouter();
+  const { user } = useAuth();
+
+  /**
+   * Body photos are private by default: sharing is always an explicit,
+   * per-photo decision, never automatic.
+   */
+  function confirmShare(measurement: ProgressMeasurement) {
+    Alert.alert(
+      t('progress.shareConfirmTitle'),
+      t('progress.shareConfirmBody'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('progress.shareConfirmAction'), onPress: () => void share(measurement) },
+      ]
+    );
+  }
+
+  async function share(measurement: ProgressMeasurement) {
+    if (!user?.id || !measurement.photoUrl || sharing) return;
+
+    setSharing(true);
+    try {
+      const publicUrl = await shareProgressPhotoToCommunity(user.id, measurement.photoUrl);
+      await api.community.createPost(
+        user.id,
+        t('progress.shareCaption', {
+          angle: formatAngle(measurement.value),
+          label: measurement.label,
+        }),
+        { imageUrl: publicUrl }
+      );
+      setViewer(null);
+      Alert.alert(t('progress.shareDoneTitle'), t('progress.shareDoneBody'));
+    } catch (error) {
+      console.warn('[community] photo share failed', error);
+      Alert.alert(t('common.error'), t('progress.shareFailed'));
+    } finally {
+      setSharing(false);
+    }
+  }
 
   const withPhotos = measurements
     .filter((m) => m.photoUrl && photoUrls.has(m.id))
@@ -145,6 +190,17 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
                 <Text style={styles.viewerDate}>
                   {format(new Date(viewer.recordedAt), 'EEEE d MMMM yyyy', { locale: dateLocale })}
                 </Text>
+                <TouchableOpacity
+                  style={styles.shareBtn}
+                  onPress={() => confirmShare(viewer)}
+                  disabled={sharing}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="people-outline" size={18} color={colors.textInverse} />
+                  <Text style={styles.shareBtnText}>
+                    {sharing ? t('common.loading') : t('progress.shareToCommunity')}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </>
           ) : null}
@@ -262,6 +318,21 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     viewerImage: {
       flex: 1,
       width: '100%',
+    },
+    shareBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.md,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderRadius: radius.full,
+      backgroundColor: colors.accent,
+    },
+    shareBtnText: {
+      ...typography.label,
+      color: colors.textInverse,
     },
     viewerFooter: {
       alignItems: 'center',
