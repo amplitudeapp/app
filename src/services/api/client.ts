@@ -10,6 +10,7 @@ import { isSessionRevokedError } from '../auth/deviceSession';
 import {
   User,
   SessionLog,
+  WorkoutSetLog,
   WorkoutSetLogInput,
   ProgressMeasurement,
   NotificationPreferences,
@@ -161,6 +162,12 @@ export const api = {
       const id = (await api.auth.getStoredUser())?.id;
       if (!id || !isValidUuid(id)) return null;
       return userDataService.getSessionLogById(id, sessionLogId);
+    },
+
+    async getLastWorkoutSetsForVideo(videoId: string): Promise<WorkoutSetLog[]> {
+      const id = (await api.auth.getStoredUser())?.id;
+      if (!id || !isValidUuid(id)) return [];
+      return userDataService.getLastWorkoutSetsForVideo(id, videoId);
     },
 
     async logSession(log: Omit<SessionLog, 'id'>): Promise<SessionLog> {

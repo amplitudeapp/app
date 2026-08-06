@@ -15,7 +15,7 @@ import { WorkoutCongratsScreen } from './WorkoutCongratsScreen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Video as VideoType, VideoExercise } from '../../types';
+import { Video as VideoType, VideoExercise, WorkoutSetLog } from '../../types';
 import { ExerciseLogCard } from './ExerciseLogCard';
 import {
   buildExerciseDrafts,
@@ -40,6 +40,8 @@ type WorkoutPhase = 'exercise' | 'congrats';
 type ComplementaryWorkoutPlayerProps = {
   session: VideoType;
   exercises: VideoExercise[];
+  /** Sets logged the last time this session was trained. */
+  previousSets?: WorkoutSetLog[];
   saving: boolean;
   onClose: () => void;
   onComplete: (drafts: ExerciseDraft[], elapsedSeconds: number) => void;
@@ -48,6 +50,7 @@ type ComplementaryWorkoutPlayerProps = {
 export function ComplementaryWorkoutPlayer({
   session,
   exercises,
+  previousSets,
   saving,
   onClose,
   onComplete,
@@ -59,7 +62,9 @@ export function ComplementaryWorkoutPlayer({
   const { width: windowWidth } = useWindowDimensions();
   const videoHeight = Math.round(windowWidth * (9 / 16));
 
-  const [drafts, setDrafts] = useState(() => buildExerciseDrafts(exercises));
+  // exercises and previousSets are resolved together by the screen, so the
+  // initial drafts already carry last session's numbers.
+  const [drafts, setDrafts] = useState(() => buildExerciseDrafts(exercises, previousSets));
   const [activeIndex, setActiveIndex] = useState(0);
   const [phase, setPhase] = useState<WorkoutPhase>('exercise');
   const [playerReady, setPlayerReady] = useState(false);

@@ -10,6 +10,7 @@ import {
 } from '../../lib/mappers';
 import {
   SessionLog,
+  WorkoutSetLog,
   WorkoutSetLogInput,
   ProgressMeasurement,
   CommunityPost,
@@ -50,6 +51,30 @@ export const userDataService = {
 
     const [log] = await userDataService.attachWorkoutSets([mapSessionLog(data)]);
     return log ?? null;
+  },
+
+  /**
+   * Sets recorded the last time this video was trained. Looks a few sessions
+   * back because a session can be completed without logging any set — we want
+   * the last one that actually holds numbers.
+   */
+  async getLastWorkoutSetsForVideo(userId: string, videoId: string): Promise<WorkoutSetLog[]> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+
+    const { data, error } = await sb
+      .from('session_logs')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('video_id', videoId)
+      .order('completed_at', { ascending: false })
+      .limit(5);
+
+    if (error) throw error;
+    if (!data?.length) return [];
+
+    const logs = await userDataService.attachWorkoutSets(data.map(mapSessionLog));
+    return logs.find((log) => (log.workoutSets?.length ?? 0) > 0)?.workoutSets ?? [];
   },
 
   async attachWorkoutSets(logs: SessionLog[]): Promise<SessionLog[]> {

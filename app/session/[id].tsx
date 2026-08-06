@@ -21,7 +21,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { formatDuration } from '../../src/lib/format';
 import { isVideoOnlySessionType } from '../../src/lib/sessionTypes';
 import { toWorkoutSetInputs, ExerciseDraft } from '../../src/lib/workoutLog';
-import { Video as VideoType, VideoExercise } from '../../src/types';
+import { Video as VideoType, VideoExercise, WorkoutSetLog } from '../../src/types';
 import { spacing, radius, typography} from '../../src/theme';
 import { AppColors } from '../../src/theme/colors';
 import type { AppShadows } from '../../src/theme/shadows';
@@ -61,6 +61,7 @@ export default function SessionScreen() {
 
   const [session, setSession] = useState<VideoType | undefined>();
   const [exercises, setExercises] = useState<VideoExercise[]>([]);
+  const [previousSets, setPreviousSets] = useState<WorkoutSetLog[]>([]);
   const [loadingSession, setLoadingSession] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -100,9 +101,13 @@ export default function SessionScreen() {
     Promise.all([
       contentService.getVideoById(id),
       contentService.getExercisesByVideoId(id),
-    ]).then(([video, videoExercises]) => {
+      // What was logged the last time this session was trained, so the workout
+      // starts from there instead of a blank sheet.
+      api.sessions.getLastWorkoutSetsForVideo(id).catch(() => [] as WorkoutSetLog[]),
+    ]).then(([video, videoExercises, lastSets]) => {
       setSession(video);
       setExercises(videoExercises);
+      setPreviousSets(lastSets);
       if (video) setDuration(video.durationSeconds);
       setLoadingSession(false);
     });
@@ -317,6 +322,7 @@ export default function SessionScreen() {
           <ComplementaryWorkoutPlayer
             session={session}
             exercises={exercises}
+            previousSets={previousSets}
             saving={saving}
             onClose={() => exitSession(returnTo)}
             onComplete={handleWorkoutComplete}

@@ -9,7 +9,8 @@ import {
   Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SetDraft } from '../../lib/workoutLog';
+import { useTranslation } from '../../context/LocaleContext';
+import { formatPreviousSet, SetDraft } from '../../lib/workoutLog';
 import {
   getWorkoutFieldAccessoryId,
   KeyboardDismissAccessory,
@@ -37,6 +38,8 @@ export function SetLogRow({
 }: SetLogRowProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const { t } = useTranslation();
+  const previousLabel = formatPreviousSet(set.previous);
   const weightAccessoryId = getWorkoutFieldAccessoryId(exerciseId, set.setNumber, 'weight');
   const repsAccessoryId = getWorkoutFieldAccessoryId(exerciseId, set.setNumber, 'reps');
 
@@ -91,6 +94,12 @@ export function SetLogRow({
           />
         </TouchableOpacity>
       </View>
+
+      {/* Only while the values are still the previous session's — once the user
+          ticks or edits the set, the reminder would just be noise. */}
+      {set.prefilled && previousLabel ? (
+        <Text style={styles.previousHint}>{t('workout.lastTime', { value: previousLabel })}</Text>
+      ) : null}
     </>
   );
 }
@@ -105,6 +114,12 @@ function createStyles(colors: AppColors, _shadows: AppShadows) {
     setCell: {
       width: 36,
       alignItems: 'center',
+    },
+    previousHint: {
+      ...typography.caption,
+      color: colors.textMuted,
+      marginLeft: 36 + spacing.xs,
+      marginTop: 2,
     },
     setLabel: {
       ...typography.label,

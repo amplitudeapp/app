@@ -404,6 +404,7 @@ export const en = {
     exercises: 'Exercises',
     finish: 'Finish',
     keyboardDone: 'Done',
+    lastTime: 'Last time: {{value}}',
   },
   errors: {
     saveFailed: 'Unable to save.',

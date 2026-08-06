@@ -405,6 +405,7 @@ export const fr = {
     exercises: 'Exercices',
     finish: 'Terminer',
     keyboardDone: 'OK',
+    lastTime: 'Dernière fois : {{value}}',
   },
   errors: {
     saveFailed: 'Enregistrement impossible.',
