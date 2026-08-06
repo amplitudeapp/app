@@ -11,6 +11,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { format } from 'date-fns';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ProgressMeasurement } from '../../types';
@@ -37,6 +38,7 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
   const { t, dateLocale } = useTranslation();
   const insets = useSafeAreaInsets();
   const [viewer, setViewer] = useState<ProgressMeasurement | null>(null);
+  const router = useRouter();
 
   const withPhotos = measurements
     .filter((m) => m.photoUrl && photoUrls.has(m.id))
@@ -55,6 +57,23 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
 
   return (
     <>
+      {withPhotos.length >= 2 ? (
+        <TouchableOpacity
+          style={styles.compareLink}
+          onPress={() =>
+            router.push({
+              pathname: '/compare-photos',
+              params: hero?.methodId ? { methodId: hero.methodId } : undefined,
+            })
+          }
+          activeOpacity={0.8}
+        >
+          <Ionicons name="git-compare-outline" size={18} color={colors.accentText} />
+          <Text style={styles.compareLinkText}>{t('progress.compare.open')}</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      ) : null}
+
       {hero && heroUrl ? (
         <TouchableOpacity
           style={styles.heroWrap}
@@ -137,6 +156,17 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
 
 function createStyles(colors: AppColors, shadows: AppShadows) {
   return StyleSheet.create({
+    compareLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+    },
+    compareLinkText: {
+      ...typography.body,
+      color: colors.text,
+      flex: 1,
+    },
     heroWrap: {
       borderRadius: radius.lg,
       overflow: 'hidden',

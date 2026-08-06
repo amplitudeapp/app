@@ -88,6 +88,7 @@ function AppShell() {
               <Stack.Screen name="reset-password" />
               <Stack.Screen name="payment-success" />
               <Stack.Screen name="library" />
+              <Stack.Screen name="compare-photos" />
               <Stack.Screen name="profile" />
               <Stack.Screen name="settings" />
               <Stack.Screen name="privacy-policy" />

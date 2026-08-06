@@ -249,6 +249,15 @@ export const en = {
     },
   },
   progress: {
+    compare: {
+      title: 'Before / after',
+      open: 'Compare',
+      before: 'Before',
+      after: 'After',
+      delta: 'of progress',
+      needTwo: 'You need at least two measured photos to compare.',
+      hint: 'Use the arrows to pick the two photos to compare.',
+    },
     title: 'My progress',
     newMeasure: 'New photo measurement',
     tabCourses: 'My classes',

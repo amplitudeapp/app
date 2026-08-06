@@ -321,6 +321,7 @@ export const userDataService = {
         unit: data.unit,
         recorded_at: data.recordedAt,
         photo_url: data.photoUrl ?? null,
+        points: data.points ?? null,
       })
       .select('*')
       .single();

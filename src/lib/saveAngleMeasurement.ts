@@ -3,7 +3,7 @@ import { assertSupabaseConfigured } from './config';
 import { supabaseAuth } from '../services/supabase/auth';
 import { userDataService } from '../services/supabase/userData';
 import { uploadProgressPhoto } from './progressPhotoUpload';
-import { getAnglePreset } from './angleMeasure';
+import { getAnglePreset, type Point2 } from './angleMeasure';
 import type { ProgressMeasurement } from '../types';
 
 async function ensureAuthenticatedSession(userId: string) {
@@ -36,7 +36,9 @@ export async function saveAngleMeasurement(
   presetKey: string,
   imageUri: string,
   angle: number,
-  methodId: string
+  methodId: string,
+  /** Handle positions, kept so the angle can be redrawn on the photo later. */
+  points?: [Point2, Point2, Point2] | null
 ): Promise<ProgressMeasurement> {
   const preset = getAnglePreset(presetKey);
   const session = await ensureAuthenticatedSession(userId);
@@ -57,6 +59,7 @@ export async function saveAngleMeasurement(
     unit: 'deg' as const,
     recordedAt: new Date().toISOString(),
     photoUrl,
+    ...(points ? { points } : {}),
   };
 
   try {

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { AngleMeasureEditor } from '../src/components/progress/AngleMeasureEditor';
 import { Button } from '../src/components/ui/Button';
-import { getLocalizedAnglePreset, formatAngle } from '../src/lib/angleMeasure';
+import { getLocalizedAnglePreset, formatAngle, type Point2 } from '../src/lib/angleMeasure';
 import { saveAngleMeasurement } from '../src/lib/saveAngleMeasurement';
 import {
   clearPendingAngleMeasure,
@@ -43,6 +43,9 @@ export default function MeasureAngleScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [methodId, setMethodId] = useState<string | null>(null);
   const [angle, setAngle] = useState(0);
+  // Stored with the measurement so the angle can be redrawn on the photo later
+  // (before/after comparison).
+  const [points, setPoints] = useState<[Point2, Point2, Point2] | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -73,7 +76,7 @@ export default function MeasureAngleScreen() {
 
     setSaving(true);
     try {
-      await saveAngleMeasurement(user.id, presetKey, imageUri, angle, methodId);
+      await saveAngleMeasurement(user.id, presetKey, imageUri, angle, methodId, points);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPendingProgressView(methodId);
       router.back();
@@ -120,6 +123,7 @@ export default function MeasureAngleScreen() {
             imageUri={imageUri}
             preset={preset}
             onAngleChange={setAngle}
+            onPointsChange={setPoints}
           />
           <View style={styles.actions}>
             <Button title={t('progress.measureAngle.save')} onPress={handleSave} loading={saving} fullWidth />

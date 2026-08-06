@@ -161,6 +161,12 @@ export interface ProgressMeasurement {
   unit: 'cm' | 'deg';
   recordedAt: string;
   photoUrl?: string;
+  /**
+   * Goniometer handles as normalised 0–1 coordinates [A, B (vertex), C].
+   * Absent on measurements recorded before the feature existed — those are
+   * shown without the angle overlay.
+   */
+  points?: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
 }
 
 export interface CommunityPost {

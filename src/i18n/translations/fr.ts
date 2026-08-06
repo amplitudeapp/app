@@ -250,6 +250,15 @@ export const fr = {
     },
   },
   progress: {
+    compare: {
+      title: 'Avant / après',
+      open: 'Comparer',
+      before: 'Avant',
+      after: 'Après',
+      delta: 'de progression',
+      needTwo: 'Il faut au moins deux photos mesurées pour comparer.',
+      hint: 'Utilisez les flèches pour choisir les deux photos à comparer.',
+    },
     title: 'Mes progrès',
     newMeasure: 'Nouvelle mesure photo',
     tabCourses: 'Mes cours',

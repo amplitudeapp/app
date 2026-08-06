@@ -243,6 +243,7 @@ export function mapMeasurement(row: {
   unit: string;
   recorded_at: string;
   photo_url: string | null;
+  points?: unknown;
 }): ProgressMeasurement {
   return {
     id: row.id,
@@ -254,7 +255,25 @@ export function mapMeasurement(row: {
     unit: row.unit as ProgressMeasurement['unit'],
     recordedAt: row.recorded_at,
     photoUrl: row.photo_url ?? undefined,
+    points: parseMeasurementPoints(row.points),
   };
+}
+
+/** Only accepts three well-formed 0–1 points; anything else is dropped. */
+function parseMeasurementPoints(raw: unknown): ProgressMeasurement['points'] {
+  if (!Array.isArray(raw) || raw.length !== 3) return undefined;
+
+  const points = raw.map((point) => {
+    if (typeof point !== 'object' || point === null) return null;
+    const { x, y } = point as { x?: unknown; y?: unknown };
+    if (typeof x !== 'number' || typeof y !== 'number') return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x, y };
+  });
+
+  return points.every((point): point is { x: number; y: number } => point !== null)
+    ? (points as ProgressMeasurement['points'])
+    : undefined;
 }
 
 export function mapCommunityPost(row: {
