@@ -46,12 +46,15 @@ export default function HomeScreen() {
   const { isTablet } = useResponsive();
   const { user } = useAuth();
   const { methods, loading: methodsLoading } = useMethods();
-  const { sessionLogs, scheduledSessions } = useHomeSessionCache();
+  const { sessionLogs, scheduledSessions, isReady: logsReady } = useHomeSessionCache();
   const activeProgramIds = useMemo(() => resolveActiveProgramIds(user), [user]);
   const hasActivePrograms = activeProgramIds.length > 0;
   const primaryProgramId = activeProgramIds[activeProgramIds.length - 1] ?? '';
   const { program: primaryProgram, videos: primaryVideos } = useProgram(primaryProgramId);
-  const primaryRunLogs = useProgramRunLogs(primaryProgramId, sessionLogs);
+  const { runLogs: primaryRunLogs, ready: runLogsReady } = useProgramRunLogs(
+    primaryProgramId,
+    sessionLogs
+  );
 
   const openSessionVideo = (video: Video, programId?: string) => {
     const returnTo = programId ? `/program/${programId}` : '/(tabs)';
@@ -62,10 +65,13 @@ export default function HomeScreen() {
     void navigateToMethod(methodId);
   };
 
+  // Stay null until the logs are actually loaded: computing with an empty list
+  // would render a confident 0 while the data is still on its way.
   const progressStats = useMemo(() => {
+    if (!logsReady || !runLogsReady) return null;
     if (!primaryProgram || primaryVideos.length === 0) return null;
     return computeProgramProgress(primaryProgram, primaryVideos, primaryRunLogs);
-  }, [primaryProgram, primaryVideos, primaryRunLogs]);
+  }, [logsReady, runLogsReady, primaryProgram, primaryVideos, primaryRunLogs]);
 
   const signatureVideos = useMemo(
     () => (primaryProgram ? getProgramSignatureVideos(primaryProgram, primaryVideos) : []),
@@ -239,16 +245,11 @@ export default function HomeScreen() {
           <View style={styles.statCard}>
             <Ionicons name="time-outline" size={20} color={colors.accentText} />
             <Text style={styles.statValue}>
+              {/* Never substitute a video's own duration for a missing average:
+                  it made the tile look like it changed on its own. */}
               {progressStats && progressStats.averageDurationSeconds > 0
                 ? formatDuration(progressStats.averageDurationSeconds) || '—'
-                : signatureVideos[0] || mobilityVideos[0] || complementaries[0]
-                  ? formatDuration(
-                      signatureVideos[0]?.durationSeconds ??
-                        mobilityVideos[0]?.durationSeconds ??
-                        complementaries[0]?.durationSeconds ??
-                        0
-                    ) || '—'
-                  : '—'}
+                : '—'}
             </Text>
             <Text style={styles.statLabel}>{t('home.avgDuration')}</Text>
           </View>

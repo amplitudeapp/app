@@ -31,7 +31,7 @@ export function ActiveProgramWeekSessions({
 }: ActiveProgramWeekSessionsProps) {
   const styles = useThemedStyles(createStyles);
   const { program, videos } = useProgram(programId);
-  const runLogs = useProgramRunLogs(programId, sessionLogs);
+  const { runLogs } = useProgramRunLogs(programId, sessionLogs);
   const methodTitle = program
     ? methods.find((method) => method.id === program.methodId)?.title ?? program.title
     : undefined;

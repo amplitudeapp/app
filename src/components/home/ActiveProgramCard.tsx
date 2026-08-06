@@ -30,12 +30,13 @@ export function ActiveProgramSummaryCard({
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
   const { program, videos } = useProgram(programId);
-  const runLogs = useProgramRunLogs(programId, sessionLogs);
+  const { runLogs, ready: runLogsReady } = useProgramRunLogs(programId, sessionLogs);
 
   const stats = useMemo(() => {
+    if (!runLogsReady) return null;
     if (!program || videos.length === 0) return null;
     return computeProgramProgress(program, videos, runLogs);
-  }, [program, videos, runLogs]);
+  }, [runLogsReady, program, videos, runLogs]);
 
   if (!program) return null;
 

@@ -7,6 +7,10 @@ import {
   refreshHomeSessionCache,
   subscribeHomeSessionCache,
 } from '../lib/homeSessionCache';
+import type { ScheduledSession, SessionLog } from '../types';
+
+const EMPTY_LOGS: SessionLog[] = [];
+const EMPTY_SCHEDULED: ScheduledSession[] = [];
 
 export function useHomeSessionCache() {
   const { user, updateUser } = useAuth();
@@ -42,11 +46,14 @@ export function useHomeSessionCache() {
   );
 
   if (!user?.id || snapshot.userId !== user.id) {
-    return { sessionLogs: [] as typeof snapshot.logs, scheduledSessions: [] as typeof snapshot.scheduled };
+    // Stable references: these arrays feed effect dependencies downstream, so a
+    // fresh [] on every render would loop.
+    return { sessionLogs: EMPTY_LOGS, scheduledSessions: EMPTY_SCHEDULED, isReady: false };
   }
 
   return {
     sessionLogs: snapshot.logs,
     scheduledSessions: snapshot.scheduled,
+    isReady: snapshot.status === 'ready',
   };
 }
