@@ -6,6 +6,7 @@ import {
   getMethodLevelFilters,
   getProgramSubtitleLabel,
   getVideoLevelFilters,
+  groupVideosByMethod,
 } from './programDisplay';
 
 /**
@@ -128,5 +129,62 @@ describe('filterMethodsByLevel', () => {
 
   it('returns nothing for an unknown level', () => {
     expect(filterMethodsByLevel(methods, 'Experts')).toEqual([]);
+  });
+});
+
+/**
+ * Filtering by level used to drop members straight into a flat list of courses,
+ * losing the method description that carries the entry instructions ("AVEC
+ * MATÉRIEL : blocs de yoga & élastique…", how long to repeat each course).
+ * Grouping keeps that context attached to the courses it applies to.
+ */
+describe('groupVideosByMethod', () => {
+  const methods = [
+    { id: 'm-hip', title: 'Mobilité de hanches', sortOrder: 2 },
+    { id: 'm-soft', title: 'Stretching doux', sortOrder: 1 },
+  ] as Parameters<typeof groupVideosByMethod>[2];
+
+  const programs = [
+    { id: 'p-hip', methodId: 'm-hip' },
+    { id: 'p-soft', methodId: 'm-soft' },
+  ];
+
+  const videos = [
+    { id: 'v1', programId: 'p-hip' },
+    { id: 'v2', programId: 'p-soft' },
+    { id: 'v3', programId: 'p-hip' },
+  ];
+
+  it('groups each course under the method of its program', () => {
+    const groups = groupVideosByMethod(videos, programs, methods);
+
+    expect(groups.map((g) => g.method.id)).toEqual(['m-soft', 'm-hip']);
+    expect(groups[1].videos.map((v) => v.id)).toEqual(['v1', 'v3']);
+  });
+
+  it('follows the method sort order, not the order of the courses', () => {
+    expect(groupVideosByMethod(videos, programs, methods)[0].method.title).toBe('Stretching doux');
+  });
+
+  it('leaves out a method whose courses were all filtered away', () => {
+    const groups = groupVideosByMethod([{ id: 'v2', programId: 'p-soft' }], programs, methods);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].method.id).toBe('m-soft');
+  });
+
+  it('ignores a course whose program is unknown rather than crashing', () => {
+    const groups = groupVideosByMethod(
+      [{ id: 'v9', programId: 'p-deleted' }, { id: 'v2', programId: 'p-soft' }],
+      programs,
+      methods
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].videos.map((v) => v.id)).toEqual(['v2']);
+  });
+
+  it('returns nothing when there is no course at all', () => {
+    expect(groupVideosByMethod([], programs, methods)).toEqual([]);
   });
 });

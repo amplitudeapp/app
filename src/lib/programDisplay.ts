@@ -1,4 +1,5 @@
 import { VIDEO_LEVELS, VideoLevel } from '../types';
+import type { Method, Program } from '../types';
 
 /** Libellé badge carte / détail programme (partie avant le tiret du sous-titre). */
 export function getProgramSubtitleLabel(subtitle: string): string {
@@ -71,4 +72,44 @@ export function filterMethodsByLevel<T extends { subtitle: string }>(
   return methods.filter(
     (method) => getProgramSubtitleLabel(method.subtitle) === filterKey
   );
+}
+
+export interface MethodVideoGroup<T> {
+  method: Method;
+  videos: T[];
+}
+
+/**
+ * Regroupe des cours sous la rubrique dont ils dépendent, via leur programme.
+ *
+ * Filtrer par niveau menait à une liste de cours à plat, ce qui faisait perdre
+ * la description de la rubrique — celle qui porte les consignes d'entrée
+ * (matériel nécessaire, combien de temps répéter un cours). Le regroupement
+ * rattache ce contexte aux cours qu'il concerne.
+ *
+ * Les rubriques dont tous les cours ont été filtrés disparaissent, et un cours
+ * dont le programme n'existe plus est ignoré plutôt que de faire échouer
+ * l'écran entier.
+ */
+export function groupVideosByMethod<T extends { programId: string }>(
+  videos: T[],
+  programs: Pick<Program, 'id' | 'methodId'>[],
+  methods: Method[]
+): MethodVideoGroup<T>[] {
+  const methodIdByProgramId = new Map(programs.map((program) => [program.id, program.methodId]));
+  const videosByMethodId = new Map<string, T[]>();
+
+  for (const video of videos) {
+    const methodId = methodIdByProgramId.get(video.programId);
+    if (!methodId) continue;
+
+    const bucket = videosByMethodId.get(methodId);
+    if (bucket) bucket.push(video);
+    else videosByMethodId.set(methodId, [video]);
+  }
+
+  return [...methods]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((method) => ({ method, videos: videosByMethodId.get(method.id) ?? [] }))
+    .filter((group) => group.videos.length > 0);
 }

@@ -184,6 +184,7 @@ export const en = {
   library: {
     title: 'All courses',
     open: 'See all courses',
+    courseCount: '{{count}} courses',
     empty: 'No course matches this filter.',
     filters: {
       all: 'All',

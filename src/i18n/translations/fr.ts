@@ -188,6 +188,7 @@ export const fr = {
   library: {
     title: 'Tous les cours',
     open: 'Voir tous les cours',
+    courseCount: '{{count}} cours',
     empty: 'Aucun cours ne correspond à ce filtre.',
     filters: {
       all: 'Tous',
