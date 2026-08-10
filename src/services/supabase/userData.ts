@@ -21,6 +21,7 @@ import {
 } from '../../types';
 import { assertSupabaseConfigured } from '../../lib/config';
 import { resolveDeletableStoragePath } from '../../lib/progressPhotoDelete';
+import { removeSharedCommunityPhoto } from '../../lib/communityPhotoShare';
 
 export const userDataService = {
   async getSessionLogs(userId: string): Promise<SessionLog[]> {
@@ -458,7 +459,12 @@ export const userDataService = {
   async createPost(
     userId: string,
     content: string,
-    meta?: { programTitle?: string; sessionTitle?: string; imageUrl?: string }
+    meta?: {
+      programTitle?: string;
+      sessionTitle?: string;
+      imageUrl?: string;
+      measurementId?: string;
+    }
   ): Promise<CommunityPost> {
     assertSupabaseConfigured();
     const sb = getSupabase()!;
@@ -470,12 +476,67 @@ export const userDataService = {
         program_title: meta?.programTitle,
         session_title: meta?.sessionTitle,
         image_url: meta?.imageUrl,
+        measurement_id: meta?.measurementId ?? null,
       })
       .select('*')
       .single();
 
     if (error) throw error;
     return mapCommunityPost({ ...data, user_name: 'Vous', likes: 0, comments_count: 0 });
+  },
+
+  /** Identifiant de la publication issue de cette mesure, s'il y en a une. */
+  async findPostForMeasurement(userId: string, measurementId: string): Promise<string | null> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+
+    const { data } = await sb
+      .from('community_posts')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('measurement_id', measurementId)
+      .maybeSingle();
+
+    return data?.id ?? null;
+  },
+
+  /**
+   * Retire une publication et la copie publique de sa photo.
+   *
+   * Les commentaires et les likes partent d'eux-mêmes (ON DELETE CASCADE). La
+   * photo, elle, doit être retirée explicitement : son URL publique resterait
+   * atteignable indéfiniment sinon, alors que le post a disparu.
+   */
+  async deletePost(userId: string, postId: string): Promise<void> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+
+    const { data: post, error: readError } = await sb
+      .from('community_posts')
+      .select('image_url')
+      .eq('id', postId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (readError) throw readError;
+    if (!post) return;
+
+    if (post.image_url) {
+      try {
+        await removeSharedCommunityPhoto(post.image_url);
+      } catch (error) {
+        // Un fichier déjà absent ne doit pas empêcher de retirer la publication.
+        console.warn('[community] shared photo delete failed:', error);
+      }
+    }
+
+    const { error } = await sb
+      .from('community_posts')
+      .delete()
+      .eq('id', postId)
+      .eq('user_id', userId);
+
+    if (error) throw error;
   },
 
   async toggleLike(userId: string, postId: string): Promise<void> {

@@ -23,9 +23,11 @@ interface PostCardProps {
   onLike: () => void;
   onComment: () => void;
   onPressProfile?: () => void;
+  /** Fourni uniquement sur ses propres publications. */
+  onDelete?: () => void;
 }
 
-export function PostCard({ post, onLike, onComment, onPressProfile }: PostCardProps) {
+export function PostCard({ post, onLike, onComment, onPressProfile, onDelete }: PostCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const timeAgo = formatDistanceToNow(new Date(post.createdAt), {
@@ -92,6 +94,17 @@ export function PostCard({ post, onLike, onComment, onPressProfile }: PostCardPr
           <Ionicons name="chatbubble-outline" size={20} color={colors.textSecondary} />
           <Text style={styles.actionText}>{post.commentsCount}</Text>
         </TouchableOpacity>
+        {onDelete ? (
+          <TouchableOpacity
+            onPress={onDelete}
+            style={styles.deleteBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Supprimer ma publication"
+            hitSlop={8}
+          >
+            <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -121,7 +134,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       borderRadius: radius.md,
       marginTop: spacing.sm,
     },
-    actions: { flexDirection: 'row', marginTop: spacing.md, gap: spacing.md },
+    actions: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md, gap: spacing.md },
+    // Poussé à droite et discret : supprimer ne doit pas être le geste
+    // le plus visible d'une publication.
+    deleteBtn: { marginLeft: 'auto', padding: spacing.xs },
     actionBtn: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -54,23 +54,54 @@ export function ProgressPhotoGallery({
   const router = useRouter();
   const { user } = useAuth();
 
-  /** Suppression irréversible : on la fait confirmer, jamais en un seul geste. */
-  function confirmDelete(measurement: ProgressMeasurement) {
-    Alert.alert(t('progress.deleteConfirmTitle'), t('progress.deleteConfirmBody'), [
+  /**
+   * Suppression irréversible : on la fait confirmer, jamais en un seul geste.
+   *
+   * Si la photo a été publiée, on ne décide pas à la place du membre : retirer
+   * une mesure privée ne doit pas dépublier un post — avec ses commentaires et
+   * ses likes — sans qu'il l'ait demandé. On propose, il choisit.
+   */
+  async function confirmDelete(measurement: ProgressMeasurement) {
+    if (deleting) return;
+
+    const postId = user?.id
+      ? await api.community.findPostForMeasurement(user.id, measurement.id).catch(() => null)
+      : null;
+
+    if (!postId) {
+      Alert.alert(t('progress.deleteConfirmTitle'), t('progress.deleteConfirmBody'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('progress.deleteConfirmAction'),
+          style: 'destructive',
+          onPress: () => void remove(measurement),
+        },
+      ]);
+      return;
+    }
+
+    Alert.alert(t('progress.deleteConfirmTitle'), t('progress.deleteSharedBody'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
-        text: t('progress.deleteConfirmAction'),
-        style: 'destructive',
+        text: t('progress.deleteMeasurementOnly'),
         onPress: () => void remove(measurement),
+      },
+      {
+        text: t('progress.deleteBoth'),
+        style: 'destructive',
+        onPress: () => void remove(measurement, postId),
       },
     ]);
   }
 
-  async function remove(measurement: ProgressMeasurement) {
+  async function remove(measurement: ProgressMeasurement, postId?: string) {
     if (deleting) return;
 
     setDeleting(true);
     try {
+      if (postId && user?.id) {
+        await api.community.deletePost(user.id, postId);
+      }
       await api.progress.deleteMeasurement(measurement.id);
       setViewer(null);
       onDeleted?.(measurement.id);
@@ -108,7 +139,9 @@ export function ProgressPhotoGallery({
           angle: formatAngle(measurement.value),
           label: measurement.label,
         }),
-        { imageUrl: publicUrl }
+        // Le lien sert à proposer de retirer la publication le jour où la
+        // mesure est supprimée.
+        { imageUrl: publicUrl, measurementId: measurement.id }
       );
       setViewer(null);
       Alert.alert(t('progress.shareDoneTitle'), t('progress.shareDoneBody'));

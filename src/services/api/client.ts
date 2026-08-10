@@ -212,6 +212,8 @@ export const api = {
   community: {
     getPosts: userDataService.getCommunityPosts.bind(userDataService),
     createPost: userDataService.createPost.bind(userDataService),
+    deletePost: userDataService.deletePost.bind(userDataService),
+    findPostForMeasurement: userDataService.findPostForMeasurement.bind(userDataService),
     toggleLike: userDataService.toggleLike.bind(userDataService),
     getPostComments: userDataService.getPostComments.bind(userDataService),
     addComment: userDataService.addComment.bind(userDataService),

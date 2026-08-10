@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +44,28 @@ export default function CommunityScreen() {
   useEffect(() => {
     api.community.getPosts(user?.id).then(setPosts);
   }, [user?.id]);
+
+  /** Retirer une publication est définitif : on le fait confirmer. */
+  const confirmDeletePost = (postId: string) => {
+    Alert.alert(t('community.deletePostTitle'), t('community.deletePostBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('community.deletePostAction'),
+        style: 'destructive',
+        onPress: () => void deletePost(postId),
+      },
+    ]);
+  };
+
+  const deletePost = async (postId: string) => {
+    if (!user) return;
+    try {
+      await api.community.deletePost(user.id, postId);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    } catch {
+      Alert.alert(t('common.error'), t('community.deletePostFailed'));
+    }
+  };
 
   const handleLike = async (postId: string) => {
     if (!user) return;
@@ -138,6 +161,7 @@ export default function CommunityScreen() {
             onLike={() => handleLike(post.id)}
             onComment={() => openComments(post.id)}
             onPressProfile={() => router.push(`/community/${post.userId}`)}
+            onDelete={post.userId === user?.id ? () => confirmDeletePost(post.id) : undefined}
           />
         ))}
       </ScrollView>

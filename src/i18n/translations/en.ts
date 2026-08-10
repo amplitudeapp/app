@@ -261,6 +261,9 @@ export const en = {
   progress: {
     shareToCommunity: 'Share with the community',
     deletePhoto: 'Delete this photo',
+    deleteSharedBody: 'This photo is also published in the Community. What do you want to delete?',
+    deleteMeasurementOnly: 'The measurement only',
+    deleteBoth: 'Both',
     deleteConfirmTitle: 'Delete this measurement?',
     deleteConfirmBody:
       'The photo and the measurement will be permanently deleted. This cannot be undone.',
@@ -363,6 +366,10 @@ export const en = {
     },
   },
   community: {
+    deletePostTitle: 'Delete this post?',
+    deletePostBody: 'The post, its comments and its photo will be permanently deleted.',
+    deletePostAction: 'Delete',
+    deletePostFailed: 'Deletion failed. Please try again.',
     title: 'Community',
     placeholder: 'Share your progress...',
     publish: 'Publish',

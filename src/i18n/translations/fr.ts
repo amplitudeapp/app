@@ -265,6 +265,10 @@ export const fr = {
   progress: {
     shareToCommunity: 'Partager dans la communauté',
     deletePhoto: 'Supprimer cette photo',
+    deleteSharedBody:
+      'Cette photo est aussi publiée dans la Communauté. Que voulez-vous supprimer ?',
+    deleteMeasurementOnly: 'La mesure seulement',
+    deleteBoth: 'Les deux',
     deleteConfirmTitle: 'Supprimer cette mesure ?',
     deleteConfirmBody:
       'La photo et la mesure seront définitivement supprimées. Cette action est irréversible.',
@@ -368,6 +372,11 @@ export const fr = {
     },
   },
   community: {
+    deletePostTitle: 'Supprimer cette publication ?',
+    deletePostBody:
+      'La publication, ses commentaires et sa photo seront définitivement supprimés.',
+    deletePostAction: 'Supprimer',
+    deletePostFailed: 'La suppression a échoué. Réessayez.',
     title: 'Communauté',
     placeholder: 'Partagez votre progression...',
     publish: 'Publier',
