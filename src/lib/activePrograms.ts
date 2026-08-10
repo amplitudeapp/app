@@ -16,12 +16,17 @@ export function resolveActiveProgramIds(
 /**
  * A program is finished once every session has been repeated as many times as
  * the program lasts — not after a single pass over each of them.
+ *
+ * A course library is never finished: there is no path through it to complete,
+ * members just pick what they need.
  */
 export function isProgramComplete(
   program: Program,
   videos: Video[],
   logs: SessionLog[]
 ): boolean {
+  if (program.tracksProgress === false) return false;
+
   const sessionVideos = getProgramSessionVideos(program, videos);
   if (sessionVideos.length === 0) return false;
 

@@ -59,15 +59,20 @@ export function ActiveProgramSummaryCard({
               {program.title}
             </Text>
             <Text style={styles.progressText}>
-              {stats && stats.currentWeek > 0 && program.durationWeeks > 0
-                ? t('home.programWeek', {
-                    week: stats.currentWeek,
-                    total: program.durationWeeks,
-                  })
-                : t('home.programProgressPercent', { percent: progressPercent })}
+              {!program.tracksProgress
+                ? t('home.librarySessions', { count: stats?.totalProgramSessions ?? 0 })
+                : stats && stats.currentWeek > 0 && program.durationWeeks > 0
+                  ? t('home.programWeek', {
+                      week: stats.currentWeek,
+                      total: program.durationWeeks,
+                    })
+                  : t('home.programProgressPercent', { percent: progressPercent })}
             </Text>
           </View>
-          <RingProgress progress={stats?.programProgress ?? 0} size={72} />
+          {/* Pas d'anneau sur une bibliothèque : il n'y a aucun total à atteindre. */}
+          {program.tracksProgress ? (
+            <RingProgress progress={stats?.programProgress ?? 0} size={72} />
+          ) : null}
         </View>
         {showResume ? (
           <TouchableOpacity style={styles.resumeBtn} onPress={onPress} activeOpacity={0.85}>

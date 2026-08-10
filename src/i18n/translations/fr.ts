@@ -149,6 +149,10 @@ export const fr = {
     programSessionsProgress: '{{completed}}/{{total}} séances',
     programProgressPercent: '{{percent}} % de progression',
     programWeek: 'Semaine {{week}}/{{total}}',
+    // Une bibliothèque de cours n'a pas d'avancement d'ensemble : on annonce ce
+    // qui est vrai, le nombre de séances faites. Tournure sans accord variable,
+    // le moteur i18n ne gère pas les pluriels.
+    librarySessions: 'Séances réalisées : {{count}}',
     resume: 'Reprendre',
     seeAllActive: 'Voir tout',
     sessionLogged: ', séance enregistrée',

@@ -16,7 +16,7 @@ import { Badge } from '../../src/components/ui/Card';
 import { Button } from '../../src/components/ui/Button';
 import { formatDuration } from '../../src/lib/format';
 import { getProgramSubtitleLabel } from '../../src/lib/programDisplay';
-import { filterLogsInCurrentWeek } from '../../src/lib/programProgress';
+import { computeCourseProgress, filterLogsInCurrentWeek } from '../../src/lib/programProgress';
 import { useAuth } from '../../src/context/AuthContext';
 import { useProgram } from '../../src/hooks/useContent';
 import {
@@ -220,6 +220,7 @@ export default function ProgramDetailScreen() {
                   key={video.id}
                   video={video}
                   completed={completedVideoIds.has(video.id)}
+                  courseProgress={computeCourseProgress(video, runLogs)}
                   index={
                     section.type === 'complementary'
                       ? String.fromCharCode(65 + index)

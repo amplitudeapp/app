@@ -49,6 +49,8 @@ export type DatabaseMethod = {
   cover_image_url: string | null;
   tagline: string | null;
   status: 'draft' | 'published';
+  /** Absent des anciennes lignes tant que la migration 041 n'est pas passée. */
+  tracks_progress?: boolean | null;
   sort_order: number;
 };
 
@@ -79,6 +81,7 @@ export type DatabaseVideo = {
   duration_seconds: number;
   requires_equipment?: boolean;
   level?: string | null;
+  recommended_weeks?: number | null;
   thumbnail_url: string | null;
   vimeo_video_id: string;
   vimeo_hash: string | null;

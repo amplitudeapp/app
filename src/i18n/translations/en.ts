@@ -148,6 +148,7 @@ export const en = {
     programSessionsProgress: '{{completed}}/{{total}} sessions',
     programProgressPercent: '{{percent}}% progress',
     programWeek: 'Week {{week}}/{{total}}',
+    librarySessions: 'Sessions completed: {{count}}',
     resume: 'Resume',
     seeAllActive: 'See all',
     sessionLogged: ', session logged',

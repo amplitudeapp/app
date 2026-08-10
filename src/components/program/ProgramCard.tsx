@@ -46,6 +46,9 @@ export function ProgramCard({
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const subtitleLabel = getProgramSubtitleLabel(program.subtitle);
+  // « 12 semaines » n'a de sens que sur un programme structuré. Sur une
+  // bibliothèque, ça laisserait croire à un parcours imposé qui n'existe pas.
+  const showDuration = !hideDuration && program.tracksProgress && program.durationWeeks > 0;
 
   if (horizontal) {
     return (
@@ -62,7 +65,7 @@ export function ProgramCard({
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.horizontalContent}>
-          {!hideDuration && (
+          {showDuration && (
             <View style={styles.pills}>
               <View style={styles.pill}>
                 <Text style={styles.pillText}>{program.durationWeeks} sem.</Text>
@@ -103,7 +106,7 @@ export function ProgramCard({
             ) : program.tagline ? (
               <Text style={styles.tagline}>{program.tagline}</Text>
             ) : null}
-            {!hideDuration && (
+            {showDuration && (
               <Text style={styles.meta}>
                 Cours signature · {program.durationWeeks} semaines
               </Text>

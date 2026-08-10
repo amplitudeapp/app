@@ -62,6 +62,12 @@ export interface Video {
   requiresEquipment: boolean;
   /** Niveau pédagogique du cours — absent tant qu'il n'a pas été renseigné. */
   level?: VideoLevel;
+  /**
+   * Durée conseillée du cours, en semaines : c'est le « /4 » de « Semaine 2/4 ».
+   * Absente tant qu'elle n'a pas été saisie — on n'affiche alors rien plutôt
+   * qu'une progression inventée.
+   */
+  recommendedWeeks?: number;
   thumbnailUrl: string;
   /** ID Vimeo (ex. "76979871") — source gérée via le SaaS puis sync Supabase */
   vimeoVideoId: string;
@@ -94,6 +100,8 @@ export interface Method {
   subtitle: string;
   goal: ProgramGoal;
   description: string;
+  /** Voir Program.tracksProgress — c'est ici que la rubrique le déclare. */
+  tracksProgress: boolean;
   coverImageUrl: string;
   tagline: string;
   sortOrder: number;
@@ -107,6 +115,13 @@ export interface Program {
   goal: ProgramGoal;
   description: string;
   durationWeeks: number;
+  /**
+   * true only for a real structured program (« Programmes signatures »), which
+   * runs week after week and can be finished. The other sections are course
+   * libraries: members pick freely, so no global progression applies to them.
+   * Inherited from the parent method at mapping time.
+   */
+  tracksProgress: boolean;
   coverImageUrl: string;
   tagline: string;
   signatureSessionId: string;

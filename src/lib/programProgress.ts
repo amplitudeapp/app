@@ -47,6 +47,34 @@ export function getProgramDurationWeeks(program: Pick<Program, 'durationWeeks'>)
     : 0;
 }
 
+export interface CourseProgress {
+  currentWeek: number;
+  totalWeeks: number;
+}
+
+/**
+ * Progression of a single course, independent from the section holding it.
+ * Playing a course in « Mobilité de hanches » advances that course only — the
+ * section itself is a library and never moves.
+ *
+ * Returns null while no recommended duration has been entered: showing
+ * « Semaine 1/0 » would be worse than showing nothing.
+ */
+export function computeCourseProgress(
+  video: Pick<Video, 'id'> & { recommendedWeeks?: number },
+  logs: SessionLog[]
+): CourseProgress | null {
+  const totalWeeks = video.recommendedWeeks;
+  if (!Number.isFinite(totalWeeks) || !totalWeeks || totalWeeks <= 0) return null;
+
+  const timesPlayed = logs.filter((log) => log.videoId === video.id).length;
+
+  return {
+    currentWeek: Math.min(timesPlayed + 1, totalWeeks),
+    totalWeeks,
+  };
+}
+
 export interface OverallSessionStats {
   totalSessions: number;
   averageDurationSeconds: number;
@@ -110,17 +138,27 @@ export function computeProgramProgress(
   }
   const completedVideos = completedVideoIds.size;
 
+  // A course library has no global progression: members pick courses freely, so
+  // there is nothing to complete. Only a tracked program reports one — the
+  // session counters below stay computed either way, they feed the statistics.
+  const tracksProgress = program.tracksProgress !== false;
+
   // The program is meant to be repeated every week for its whole duration, so
   // progress spans durationWeeks passes over every session — not a single one.
-  const durationWeeks = getProgramDurationWeeks(program);
-  const cyclesCompleted = computeProgramCycles(publishedVideos, programLogs);
+  const durationWeeks = tracksProgress ? getProgramDurationWeeks(program) : 0;
+  const cyclesCompleted = tracksProgress
+    ? computeProgramCycles(publishedVideos, programLogs)
+    : 0;
   const sessionsExpected = totalVideos * durationWeeks;
   const sessionsDone = programLogs.filter((l) => programVideoIds.has(l.videoId)).length;
   const programProgress =
     sessionsExpected > 0 ? Math.min(1, sessionsDone / sessionsExpected) : 0;
 
-  const currentWeek =
-    durationWeeks > 0 ? Math.min(cyclesCompleted + 1, durationWeeks) : 1;
+  const currentWeek = !tracksProgress
+    ? 0
+    : durationWeeks > 0
+      ? Math.min(cyclesCompleted + 1, durationWeeks)
+      : 1;
 
   const sessionsThisWeek = filterLogsInCurrentWeek(programLogs).length;
 

@@ -69,6 +69,7 @@ export function mapMethod(row: DatabaseMethod): Method {
     subtitle: row.subtitle ?? '',
     goal: row.goal as Method['goal'],
     description: row.description ?? '',
+    tracksProgress: row.tracks_progress === true,
     coverImageUrl: row.cover_image_url ?? '',
     tagline: row.tagline ?? '',
     sortOrder: row.sort_order ?? 0,
@@ -84,6 +85,7 @@ export function methodToCardProgram(method: Method): Program {
     goal: method.goal,
     description: method.description,
     durationWeeks: 0,
+    tracksProgress: method.tracksProgress,
     coverImageUrl: method.coverImageUrl,
     tagline: method.tagline,
     signatureSessionId: '',
@@ -115,6 +117,9 @@ export function mapProgram(
     goal: (method?.goal ?? row.goal ?? 'recovery') as Program['goal'],
     description: row.description ?? '',
     durationWeeks: row.duration_weeks,
+    // Carried down from the section so every consumer of a Program knows
+    // whether a global progression applies, without re-loading the method.
+    tracksProgress: method?.tracks_progress === true,
     coverImageUrl: method?.cover_image_url ?? row.cover_image_url ?? '',
     tagline: method?.tagline ?? row.tagline ?? '',
     signatureSessionId: signatureIds[0] ?? '',
@@ -133,6 +138,13 @@ function parseVideoLevel(raw: string | null | undefined): VideoLevel | undefined
     : undefined;
 }
 
+/** Anything outside 1–52 weeks is treated as not filled in: better nothing than a wrong count. */
+function parseRecommendedWeeks(raw: number | null | undefined): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const weeks = Math.trunc(raw);
+  return weeks >= 1 && weeks <= 52 ? weeks : undefined;
+}
+
 export function mapVideo(row: DatabaseVideo): Video {
   const vimeo = parseVimeoFields(row.vimeo_video_id, row.vimeo_hash);
 
@@ -143,6 +155,7 @@ export function mapVideo(row: DatabaseVideo): Video {
     durationSeconds: normalizeDurationSeconds(row.duration_seconds),
     requiresEquipment: Boolean(row.requires_equipment),
     level: parseVideoLevel(row.level),
+    recommendedWeeks: parseRecommendedWeeks(row.recommended_weeks),
     thumbnailUrl: row.thumbnail_url ?? '',
     vimeoVideoId: vimeo.videoId,
     vimeoHash: vimeo.hash ?? undefined,

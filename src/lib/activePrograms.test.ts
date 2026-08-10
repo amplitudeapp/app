@@ -29,6 +29,7 @@ function makeProgram(overrides: Partial<Program> = {}): Program {
     goal: 'split' as Program['goal'],
     description: '',
     durationWeeks: 12,
+    tracksProgress: true,
     coverImageUrl: '',
     tagline: '',
     signatureSessionId: '',
@@ -141,6 +142,31 @@ describe('isProgramComplete over a multi-week program (RETOURS-3)', () => {
     const broken = makeProgram({ durationWeeks: 0, signatureSessionIds: ['v1'] });
 
     expect(isProgramComplete(broken, [makeVideo('v1')], [makeLog('v1')])).toBe(false);
+  });
+
+  // A course library has no end: members pick what they need, whenever they
+  // need it. Only the "Programmes signatures" section can ever be finished.
+  it('never reports a course library as complete, however many sessions are logged', () => {
+    const catalogue = makeProgram({
+      id: 'prog-hip-mobility',
+      methodId: 'meth-hip-mobility',
+      title: 'Mobilité de hanches',
+      durationWeeks: 6,
+      tracksProgress: false,
+      signatureSessionIds: ['v1', 'v2'],
+    });
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    const logs = Array.from({ length: 6 }).flatMap(() => [makeLog('v1'), makeLog('v2')]);
+
+    expect(isProgramComplete(catalogue, videos, logs)).toBe(false);
+  });
+
+  it('still completes the tracked section once every session has been repeated', () => {
+    const tracked = makeProgram({ durationWeeks: 2, signatureSessionIds: ['v1', 'v2'] });
+    const videos = [makeVideo('v1'), makeVideo('v2')];
+    const logs = [makeLog('v1'), makeLog('v1'), makeLog('v2'), makeLog('v2')];
+
+    expect(isProgramComplete(tracked, videos, logs)).toBe(true);
   });
 });
 

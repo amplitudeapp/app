@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { RemoteImage } from '../ui/RemoteImage';
 import { formatDuration } from '../../lib/format';
+import type { CourseProgress } from '../../lib/programProgress';
 import { Video } from '../../types';
 import { Badge } from '../ui/Card';
 import { spacing, radius, typography} from '../../theme';
@@ -26,6 +27,11 @@ interface SessionCardProps {
   /** Icône d’action à droite (planification calendrier, etc.) */
   actionIcon?: 'play' | 'add-circle';
   busy?: boolean;
+  /**
+   * Avancement propre à ce cours (« Semaine 2/4 »). Absent quand aucune durée
+   * conseillée n’a été renseignée : on n’affiche alors rien.
+   */
+  courseProgress?: CourseProgress | null;
 }
 
 export function SessionCard({
@@ -35,6 +41,7 @@ export function SessionCard({
   index,
   actionIcon = 'play',
   busy = false,
+  courseProgress = null,
 }: SessionCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
@@ -73,12 +80,20 @@ export function SessionCard({
           />
         </View>
         <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
-        {durationLabel || video.requiresEquipment ? (
+        {durationLabel || video.requiresEquipment || courseProgress ? (
           <View style={styles.metaRow}>
             {durationLabel ? (
               <View style={styles.metaPill}>
                 <Ionicons name="time-outline" size={12} color={colors.textMuted} />
                 <Text style={styles.metaText}>{durationLabel}</Text>
+              </View>
+            ) : null}
+            {courseProgress ? (
+              <View style={styles.metaPill}>
+                <Ionicons name="calendar-outline" size={12} color={colors.textMuted} />
+                <Text style={styles.metaText}>
+                  {`Semaine ${courseProgress.currentWeek}/${courseProgress.totalWeeks}`}
+                </Text>
               </View>
             ) : null}
             {video.requiresEquipment ? (
