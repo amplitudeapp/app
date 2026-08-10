@@ -18,6 +18,7 @@ import type { AppShadows } from '../../theme/shadows';
 
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { useTranslation } from '../../context/LocaleContext';
 
 interface SessionCardProps {
   video: Video;
@@ -45,6 +46,7 @@ export function SessionCard({
 }: SessionCardProps) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const isSignature = video.type === 'signature';
   const isMobility = video.type === 'mobility';
   const badgeLabel = isSignature
@@ -78,6 +80,10 @@ export function SessionCard({
             label={badgeLabel}
             variant={badgeVariant}
           />
+          {/* Le niveau est propre à chaque cours, pas à la rubrique : sans lui
+              sur la carte, le travail de classement fait en back-office reste
+              invisible pour les membres. */}
+          {video.level ? <Badge label={t(`library.levels.${video.level}`)} /> : null}
         </View>
         <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
         {durationLabel || video.requiresEquipment || courseProgress ? (
@@ -151,7 +157,8 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
       marginBottom: spacing.sm,
     },
     title: {
