@@ -208,7 +208,15 @@ export default function ComparePhotosScreen() {
 
     setBusy(mode);
     try {
-      const uri = await captureRef(shareableRef, { format: 'png', quality: 1 });
+      // Laisse une frame au compositeur : la vue vient peut-être d'être montée,
+      // et capturer trop tôt donne une image vide.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      const uri = await captureRef(shareableRef, {
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+      });
 
       if (mode === 'save') {
         const permission = await MediaLibrary.requestPermissionsAsync(true);
@@ -226,8 +234,12 @@ export default function ComparePhotosScreen() {
         return;
       }
       await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png' });
-    } catch {
-      Alert.alert(t('common.error'), t('progress.compare.exportFailed'));
+    } catch (error) {
+      // Le message générique ne dit rien de la cause : sur un build TestFlight
+      // c'est la seule trace exploitable, donc on la conserve.
+      console.warn('[compare] export failed:', error);
+      const detail = error instanceof Error ? error.message : String(error);
+      Alert.alert(t('common.error'), `${t('progress.compare.exportFailed')}\n\n${detail}`);
     } finally {
       setBusy(null);
     }
@@ -412,7 +424,10 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     exportBtnSecondaryText: { ...typography.label, color: colors.text },
     // Monté mais hors du viewport : captureRef a besoin d'une vue réellement
     // rendue, l'utilisateur n'a pas à la voir.
-    offscreen: { position: 'absolute', left: -9999, top: 0, opacity: 0 },
+    // Hors du champ de vision, mais surtout PAS en opacity 0 : une vue
+    // totalement transparente n'est pas composée par iOS, et captureRef ne
+    // peut alors rien capturer. On la décale, on ne l'efface pas.
+    offscreen: { position: 'absolute', top: -100000, left: 0 },
     slotHeader: {
       flexDirection: 'row',
       alignItems: 'center',
