@@ -173,7 +173,7 @@ function createStyles(colors: AppColors) {
     captionLabel: { ...typography.label, color: colors.accentText },
     captionDate: { ...typography.body, color: colors.textMuted, flex: 1 },
     captionAngle: { ...typography.h2, color: colors.text },
-    deltaRow: { alignItems: 'center' },
+    deltaRow: { alignItems: 'center', paddingBottom: spacing.sm },
     deltaValue: { ...typography.h1, color: colors.accentText },
     deltaLabel: { ...typography.body, color: colors.textMuted },
   });

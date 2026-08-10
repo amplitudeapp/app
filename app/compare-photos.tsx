@@ -152,13 +152,14 @@ export default function ComparePhotosScreen() {
   const [busy, setBusy] = useState<'share' | 'save' | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const shareableRef = useRef<View>(null);
-  // L'aperçu doit tenir ENTIER à l'écran : drawViewHierarchyInRect ne dessine
-  // que ce qui est rendu, donc tout débord serait absent de l'image.
-  const previewWidth = (() => {
-    const screen = Dimensions.get('window');
-    const available = screen.height - insets.top - insets.bottom - 180;
-    return Math.min(screen.width - spacing.lg * 2, available * SHAREABLE_RATIO);
-  })();
+  // L'aperçu doit tenir ENTIER dans la zone qui lui reste : drawViewHierarchyInRect
+  // ne dessine que ce qui est rendu, et tout débord serait absent de l'image.
+  // La zone est mesurée plutôt qu'estimée — une constante se décale au moindre
+  // changement de header ou de barre de boutons.
+  const [previewArea, setPreviewArea] = useState({ width: 0, height: 0 });
+  const previewWidth = Math.floor(
+    Math.min(previewArea.width, previewArea.height * SHAREABLE_RATIO)
+  );
 
   useEffect(() => {
     if (!user?.id) return;
@@ -352,8 +353,11 @@ export default function ComparePhotosScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.previewScroll}>
-            {before && after ? (
+          <View
+            style={styles.previewScroll}
+            onLayout={(event) => setPreviewArea(event.nativeEvent.layout)}
+          >
+            {before && after && previewWidth > 0 ? (
               <View ref={shareableRef} collapsable={false}>
                 <ShareableComparison
                   before={before}
@@ -474,7 +478,13 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       paddingVertical: spacing.md,
     },
     previewTitle: { ...typography.h3, color: colors.text },
-    previewScroll: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    previewScroll: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
     previewActions: {
       flexDirection: 'row',
       gap: spacing.sm,
