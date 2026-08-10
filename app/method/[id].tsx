@@ -99,7 +99,6 @@ export default function MethodProgramsScreen() {
             <ProgramCard
               key={program.id}
               program={program}
-              showDescription={programs.length > 1}
               onPress={() => openProgram(program.id)}
               style={cardWidth ? { width: cardWidth } : undefined}
             />
