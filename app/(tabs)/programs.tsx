@@ -165,7 +165,6 @@ export default function ProgramsScreen() {
                   key={method.id}
                   program={methodToCardProgram(method)}
                   hideDuration
-                  showDescription
                   onPress={() => openMethod(method.id)}
                   style={cardWidth ? { width: cardWidth } : undefined}
                 />
