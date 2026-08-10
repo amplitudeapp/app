@@ -80,12 +80,16 @@ export function SessionCard({
             label={badgeLabel}
             variant={badgeVariant}
           />
-          {/* Le niveau est propre à chaque cours, pas à la rubrique : sans lui
-              sur la carte, le travail de classement fait en back-office reste
-              invisible pour les membres. */}
-          {video.level ? <Badge label={t(`library.levels.${video.level}`)} /> : null}
         </View>
         <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
+        {/* Le niveau est propre à chaque cours, pas à la rubrique. En ligne
+            plutôt qu'en badge : « Débutants / intermédiaires » passait sur deux
+            lignes et faisait gonfler toute la carte. */}
+        {video.level ? (
+          <Text style={styles.level} numberOfLines={1}>
+            {t(`library.levels.${video.level}`)}
+          </Text>
+        ) : null}
         {durationLabel || video.requiresEquipment || courseProgress ? (
           <View style={styles.metaRow}>
             {durationLabel ? (
@@ -157,8 +161,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
+      justifyContent: 'space-between',
       marginBottom: spacing.sm,
     },
     title: {
@@ -166,6 +169,12 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       color: colors.text,
       fontSize: 15,
       lineHeight: 22,
+    },
+    level: {
+      ...typography.bodySmall,
+      color: colors.accentText,
+      fontSize: 12,
+      marginTop: 2,
     },
     metaRow: {
       flexDirection: 'row',
