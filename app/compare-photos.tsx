@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import * as MediaLibrary from 'expo-media-library';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +27,7 @@ import { resolveProgressPhotoUrls } from '../src/lib/progressPhotoUpload';
 import { spacing, radius, typography } from '../src/theme';
 import { AppColors } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
+import { ShareableComparison } from '../src/components/progress/ShareableComparison';
 import type { ProgressMeasurement } from '../src/types';
 
 /** Draws the recorded angle back onto the photo, when the points were saved. */
@@ -127,7 +132,7 @@ function PhotoSlot({
 export default function ComparePhotosScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, dateLocale } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -138,6 +143,8 @@ export default function ComparePhotosScreen() {
   const [photoUrls, setPhotoUrls] = useState<Map<string, string>>(new Map());
   const [indexA, setIndexA] = useState(0);
   const [indexB, setIndexB] = useState(0);
+  const [busy, setBusy] = useState<'share' | 'save' | null>(null);
+  const shareableRef = useRef<View>(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -188,6 +195,43 @@ export default function ComparePhotosScreen() {
     if (!before || !after) return null;
     return Math.round((after.value - before.value) * 10) / 10;
   }, [before, after]);
+
+  /**
+   * Capture le rendu dédié en une image, puis la partage ou l'enregistre.
+   *
+   * L'enregistrement demande une permission d'écriture : on ne la réclame qu'au
+   * moment où l'utilisateur choisit « Enregistrer », jamais à l'ouverture de
+   * l'écran.
+   */
+  async function exportImage(mode: 'share' | 'save') {
+    if (!shareableRef.current || busy) return;
+
+    setBusy(mode);
+    try {
+      const uri = await captureRef(shareableRef, { format: 'png', quality: 1 });
+
+      if (mode === 'save') {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) {
+          Alert.alert(t('progress.compare.saveDeniedTitle'), t('progress.compare.saveDeniedBody'));
+          return;
+        }
+        await MediaLibrary.saveToLibraryAsync(uri);
+        Alert.alert(t('progress.compare.savedTitle'), t('progress.compare.savedBody'));
+        return;
+      }
+
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert(t('common.error'), t('progress.compare.shareUnavailable'));
+        return;
+      }
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png' });
+    } catch {
+      Alert.alert(t('common.error'), t('progress.compare.exportFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <ScrollView
@@ -245,7 +289,54 @@ export default function ComparePhotosScreen() {
             />
           ) : null}
 
+          {before && after ? (
+            <View style={styles.exportActions}>
+              <TouchableOpacity
+                style={styles.exportBtn}
+                onPress={() => void exportImage('share')}
+                disabled={busy !== null}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="share-outline" size={18} color={colors.textInverse} />
+                <Text style={styles.exportBtnText}>
+                  {busy === 'share' ? t('common.loading') : t('progress.compare.share')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.exportBtnSecondary}
+                onPress={() => void exportImage('save')}
+                disabled={busy !== null}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="download-outline" size={18} color={colors.text} />
+                <Text style={styles.exportBtnSecondaryText}>
+                  {busy === 'save' ? t('common.loading') : t('progress.compare.save')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           <Text style={styles.hint}>{t('progress.compare.hint')}</Text>
+
+          {/* Rendu hors écran, uniquement pour la capture : la mise en page de
+              l'image partagée n'est pas celle de l'écran. */}
+          {before && after ? (
+            <View style={styles.offscreen} pointerEvents="none" collapsable={false}>
+              <View ref={shareableRef} collapsable={false}>
+                <ShareableComparison
+                  before={before}
+                  after={after}
+                  beforeUrl={photoUrls.get(before.id)}
+                  afterUrl={photoUrls.get(after.id)}
+                  delta={delta}
+                  dateLocale={dateLocale}
+                  beforeLabel={t('progress.compare.before')}
+                  afterLabel={t('progress.compare.after')}
+                  deltaLabel={t('progress.compare.delta')}
+                />
+              </View>
+            </View>
+          ) : null}
         </>
       )}
     </ScrollView>
@@ -291,6 +382,37 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       marginTop: 2,
     },
     slot: { marginTop: spacing.md },
+    exportActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: spacing.lg,
+    },
+    exportBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      paddingVertical: spacing.md,
+      borderRadius: radius.full,
+      backgroundColor: colors.accent,
+    },
+    exportBtnText: { ...typography.label, color: colors.textInverse },
+    exportBtnSecondary: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      paddingVertical: spacing.md,
+      borderRadius: radius.full,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    exportBtnSecondaryText: { ...typography.label, color: colors.text },
+    // Monté mais hors du viewport : captureRef a besoin d'une vue réellement
+    // rendue, l'utilisateur n'a pas à la voir.
+    offscreen: { position: 'absolute', left: -9999, top: 0, opacity: 0 },
     slotHeader: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -27,7 +27,8 @@
       "infoPlist": {
         "NSHealthShareUsageDescription": "Amplitude synchronise vos séances avec Apple Santé pour un suivi complet.",
         "NSHealthUpdateUsageDescription": "Amplitude enregistre vos séances de souplesse dans Apple Santé.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Amplitude enregistre votre comparatif avant/après dans vos photos."
       }
     },
     "android": {
@@ -76,6 +77,14 @@
         {
           "healthSharePermission": "Amplitude synchronise vos séances avec Apple Santé pour un suivi complet.",
           "healthUpdatePermission": "Amplitude enregistre vos séances de souplesse dans Apple Santé."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Amplitude accède à vos photos pour enregistrer votre comparatif avant/après.",
+          "savePhotosPermission": "Amplitude enregistre votre comparatif avant/après dans vos photos.",
+          "isAccessMediaLocationEnabled": false
         }
       ]
     ],
