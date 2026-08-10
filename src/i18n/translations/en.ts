@@ -285,6 +285,8 @@ export const en = {
       delta: 'of progress',
       needTwo: 'You need at least two measured photos to compare.',
       hint: 'Use the arrows to pick the two photos to compare.',
+      createImage: 'Create the before/after image',
+      previewTitle: 'Your before / after',
       share: 'Share',
       save: 'Save',
       savedTitle: 'Image saved',

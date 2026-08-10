@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -144,7 +146,12 @@ export default function ComparePhotosScreen() {
   const [indexA, setIndexA] = useState(0);
   const [indexB, setIndexB] = useState(0);
   const [busy, setBusy] = useState<'share' | 'save' | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const shareableRef = useRef<View>(null);
+  // L'image est capturée au pixelRatio de l'appareil : rendue à la largeur de
+  // l'écran, elle sort en 750 à 1290 px de large, largement suffisant pour être
+  // partagée.
+  const previewWidth = Dimensions.get('window').width;
 
   useEffect(() => {
     if (!user?.id) return;
@@ -197,19 +204,24 @@ export default function ComparePhotosScreen() {
   }, [before, after]);
 
   /**
-   * Capture le rendu dédié en une image, puis la partage ou l'enregistre.
+   * Capture l'aperçu affiché, puis le partage ou l'enregistre.
    *
-   * L'enregistrement demande une permission d'écriture : on ne la réclame qu'au
-   * moment où l'utilisateur choisit « Enregistrer », jamais à l'ouverture de
-   * l'écran.
+   * La vue capturée doit être RÉELLEMENT à l'écran : `drawViewHierarchyInRect`,
+   * la méthode UIKit utilisée par view-shot, ne sait dessiner que ce que le
+   * compositeur a rendu. Une vue en opacity 0 ou décalée hors champ échoue avec
+   * « The view cannot be captured ». D'où l'aperçu en plein écran — qui a aussi
+   * l'avantage de montrer au membre ce qu'il s'apprête à partager.
+   *
+   * L'autorisation photos n'est demandée qu'au moment d'enregistrer, jamais à
+   * l'ouverture de l'écran.
    */
   async function exportImage(mode: 'share' | 'save') {
     if (!shareableRef.current || busy) return;
 
     setBusy(mode);
     try {
-      // Laisse une frame au compositeur : la vue vient peut-être d'être montée,
-      // et capturer trop tôt donne une image vide.
+      // Laisse une frame au compositeur : l'aperçu vient d'être monté, et
+      // capturer trop tôt donne une image vide.
       await new Promise((resolve) => requestAnimationFrame(resolve));
 
       const uri = await captureRef(shareableRef, {
@@ -302,38 +314,35 @@ export default function ComparePhotosScreen() {
           ) : null}
 
           {before && after ? (
-            <View style={styles.exportActions}>
-              <TouchableOpacity
-                style={styles.exportBtn}
-                onPress={() => void exportImage('share')}
-                disabled={busy !== null}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="share-outline" size={18} color={colors.textInverse} />
-                <Text style={styles.exportBtnText}>
-                  {busy === 'share' ? t('common.loading') : t('progress.compare.share')}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.exportBtnSecondary}
-                onPress={() => void exportImage('save')}
-                disabled={busy !== null}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="download-outline" size={18} color={colors.text} />
-                <Text style={styles.exportBtnSecondaryText}>
-                  {busy === 'save' ? t('common.loading') : t('progress.compare.save')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.exportBtn}
+              onPress={() => setPreviewOpen(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="image-outline" size={18} color={colors.textInverse} />
+              <Text style={styles.exportBtnText}>{t('progress.compare.createImage')}</Text>
+            </TouchableOpacity>
           ) : null}
 
           <Text style={styles.hint}>{t('progress.compare.hint')}</Text>
+        </>
+      )}
 
-          {/* Rendu hors écran, uniquement pour la capture : la mise en page de
-              l'image partagée n'est pas celle de l'écran. */}
-          {before && after ? (
-            <View style={styles.offscreen} pointerEvents="none" collapsable={false}>
+      <Modal
+        visible={previewOpen && Boolean(before && after)}
+        animationType="slide"
+        onRequestClose={() => setPreviewOpen(false)}
+      >
+        <View style={[styles.previewRoot, { paddingTop: insets.top }]}>
+          <View style={styles.previewHeader}>
+            <Text style={styles.previewTitle}>{t('progress.compare.previewTitle')}</Text>
+            <TouchableOpacity onPress={() => setPreviewOpen(false)} hitSlop={12}>
+              <Ionicons name="close" size={26} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.previewScroll}>
+            {before && after ? (
               <View ref={shareableRef} collapsable={false}>
                 <ShareableComparison
                   before={before}
@@ -345,12 +354,38 @@ export default function ComparePhotosScreen() {
                   beforeLabel={t('progress.compare.before')}
                   afterLabel={t('progress.compare.after')}
                   deltaLabel={t('progress.compare.delta')}
+                  width={previewWidth}
                 />
               </View>
-            </View>
-          ) : null}
-        </>
-      )}
+            ) : null}
+          </ScrollView>
+
+          <View style={[styles.previewActions, { paddingBottom: insets.bottom + spacing.md }]}>
+            <TouchableOpacity
+              style={styles.exportBtn}
+              onPress={() => void exportImage('share')}
+              disabled={busy !== null}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="share-outline" size={18} color={colors.textInverse} />
+              <Text style={styles.exportBtnText}>
+                {busy === 'share' ? t('common.loading') : t('progress.compare.share')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.exportBtnSecondary}
+              onPress={() => void exportImage('save')}
+              disabled={busy !== null}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="download-outline" size={18} color={colors.text} />
+              <Text style={styles.exportBtnSecondaryText}>
+                {busy === 'save' ? t('common.loading') : t('progress.compare.save')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -394,11 +429,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       marginTop: 2,
     },
     slot: { marginTop: spacing.md },
-    exportActions: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginTop: spacing.lg,
-    },
     exportBtn: {
       flex: 1,
       flexDirection: 'row',
@@ -424,10 +454,24 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     exportBtnSecondaryText: { ...typography.label, color: colors.text },
     // Monté mais hors du viewport : captureRef a besoin d'une vue réellement
     // rendue, l'utilisateur n'a pas à la voir.
-    // Hors du champ de vision, mais surtout PAS en opacity 0 : une vue
-    // totalement transparente n'est pas composée par iOS, et captureRef ne
-    // peut alors rien capturer. On la décale, on ne l'efface pas.
-    offscreen: { position: 'absolute', top: -100000, left: 0 },
+    previewRoot: { flex: 1, backgroundColor: colors.background },
+    previewHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    previewTitle: { ...typography.h3, color: colors.text },
+    previewScroll: { paddingBottom: spacing.lg },
+    previewActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.borderSubtle,
+    },
     slotHeader: {
       flexDirection: 'row',
       alignItems: 'center',

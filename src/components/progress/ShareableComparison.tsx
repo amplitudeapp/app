@@ -8,9 +8,6 @@ import { AppColors } from '../../theme/colors';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import type { ProgressMeasurement } from '../../types';
 
-/** Largeur fixe : l'image produite ne doit pas dépendre de la taille de l'écran. */
-export const SHAREABLE_WIDTH = 1080;
-
 type Props = {
   before: ProgressMeasurement;
   after: ProgressMeasurement;
@@ -21,6 +18,8 @@ type Props = {
   beforeLabel: string;
   afterLabel: string;
   deltaLabel: string;
+  /** Largeur de rendu. La capture est ensuite mise à l'échelle par pixelRatio. */
+  width: number;
 };
 
 /**
@@ -41,12 +40,13 @@ export function ShareableComparison({
   beforeLabel,
   afterLabel,
   deltaLabel,
+  width,
 }: Props) {
   const styles = useThemedStyles(createStyles);
   const day = (iso: string) => format(new Date(iso), 'd MMMM yyyy', { locale: dateLocale });
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { width }]}>
       <Text style={styles.brand}>AMPLITUDE</Text>
 
       <View style={styles.photos}>
@@ -94,19 +94,18 @@ function Panel({
 function createStyles(colors: AppColors) {
   return StyleSheet.create({
     card: {
-      width: SHAREABLE_WIDTH,
       backgroundColor: colors.background,
-      padding: spacing.xl * 2,
+      padding: spacing.lg,
     },
     brand: {
       ...typography.h2,
       color: colors.accentText,
-      fontSize: 44,
-      letterSpacing: 4,
+      fontSize: 20,
+      letterSpacing: 3,
       textAlign: 'center',
-      marginBottom: spacing.xl,
+      marginBottom: spacing.md,
     },
-    photos: { gap: spacing.lg },
+    photos: { gap: spacing.sm },
     panel: {
       borderRadius: radius.lg,
       overflow: 'hidden',
@@ -119,23 +118,23 @@ function createStyles(colors: AppColors) {
       gap: spacing.md,
       padding: spacing.lg,
     },
-    captionLabel: { ...typography.label, color: colors.accentText, fontSize: 28 },
-    captionDate: { ...typography.body, color: colors.textMuted, fontSize: 26, flex: 1 },
-    captionAngle: { ...typography.h2, color: colors.text, fontSize: 40 },
+    captionLabel: { ...typography.label, color: colors.accentText, fontSize: 13 },
+    captionDate: { ...typography.body, color: colors.textMuted, fontSize: 12, flex: 1 },
+    captionAngle: { ...typography.h2, color: colors.text, fontSize: 20 },
     deltaRow: {
       alignItems: 'center',
-      marginTop: spacing.xl,
+      marginTop: spacing.md,
     },
     deltaValue: {
       ...typography.h1,
       color: colors.accentText,
-      fontSize: 72,
+      fontSize: 34,
     },
     deltaLabel: {
       ...typography.body,
       color: colors.textMuted,
-      fontSize: 28,
-      marginTop: spacing.xs,
+      fontSize: 13,
+      marginTop: 2,
     },
   });
 }

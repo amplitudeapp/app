@@ -290,6 +290,8 @@ export const fr = {
       delta: 'de progression',
       needTwo: 'Il faut au moins deux photos mesurées pour comparer.',
       hint: 'Utilisez les flèches pour choisir les deux photos à comparer.',
+      createImage: 'Créer l’image avant/après',
+      previewTitle: 'Votre avant / après',
       share: 'Partager',
       save: 'Enregistrer',
       savedTitle: 'Image enregistrée',
