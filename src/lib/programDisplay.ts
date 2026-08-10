@@ -113,3 +113,50 @@ export function groupVideosByMethod<T extends { programId: string }>(
     .map((method) => ({ method, videos: videosByMethodId.get(method.id) ?? [] }))
     .filter((group) => group.videos.length > 0);
 }
+
+/**
+ * Rubriques concernées par chaque niveau, d'après les niveaux réels des cours.
+ *
+ * Le filtre de l'onglet Méthodes se construisait sur le sous-titre de la
+ * rubrique — du texte libre. Une rubrique intitulée « Débutants /
+ * intermédiaires » mais contenant un cours « Grands débutants » ne sortait donc
+ * jamais sous ce niveau, et le niveau lui-même n'était pas proposé : aucun
+ * sous-titre ne le portait. Le niveau appartient au cours, le filtre le suit.
+ */
+export function getMethodIdsByLevel<T extends { programId: string; level?: VideoLevel }>(
+  videos: T[],
+  programs: Pick<Program, 'id' | 'methodId'>[],
+  methods: Method[]
+): Map<VideoLevel, Set<string>> {
+  const methodIdByProgramId = new Map(programs.map((program) => [program.id, program.methodId]));
+  const knownMethodIds = new Set(methods.map((method) => method.id));
+  const byLevel = new Map<VideoLevel, Set<string>>();
+
+  for (const video of videos) {
+    if (!video.level) continue;
+
+    const methodId = methodIdByProgramId.get(video.programId);
+    if (!methodId || !knownMethodIds.has(methodId)) continue;
+
+    const bucket = byLevel.get(video.level);
+    if (bucket) bucket.add(methodId);
+    else byLevel.set(video.level, new Set([methodId]));
+  }
+
+  return byLevel;
+}
+
+/** Filtres de niveau de l'onglet Méthodes, en ordre pédagogique. */
+export function getMethodLevelFiltersFromCourses(
+  byLevel: Map<VideoLevel, Set<string>>,
+  allLabel: string,
+  labelFor: (level: VideoLevel) => string
+): { key: VideoLevelFilter; label: string }[] {
+  return [
+    { key: 'all' as const, label: allLabel },
+    ...VIDEO_LEVELS.filter((level) => byLevel.has(level)).map((level) => ({
+      key: level,
+      label: labelFor(level),
+    })),
+  ];
+}

@@ -9,13 +9,14 @@ import { ActiveProgramSummaryCard } from '../../src/components/home/ActiveProgra
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { TabBar } from '../../src/components/ui/TabBar';
 import { Chip } from '../../src/components/ui/Card';
-import { useMethods } from '../../src/hooks/useContent';
+import { useMethods, usePrograms, useVideos } from '../../src/hooks/useContent';
 import { useHomeSessionCache } from '../../src/hooks/useHomeSessionCache';
 import { methodToCardProgram } from '../../src/lib/mappers';
 import {
-  filterMethodsByLevel,
-  getMethodLevelFilters,
+  getMethodIdsByLevel,
+  getMethodLevelFiltersFromCourses,
 } from '../../src/lib/programDisplay';
+import type { VideoLevel } from '../../src/types';
 import { resolveActiveProgramIds } from '../../src/lib/activePrograms';
 import { useAuth } from '../../src/context/AuthContext';
 import { openMethod as navigateToMethod } from '../../src/navigation/methodNavigation';
@@ -47,6 +48,8 @@ export default function ProgramsScreen() {
   const [activeFilter, setActiveFilter] = useState('all');
   const { user } = useAuth();
   const { methods, loading: methodsLoading } = useMethods();
+  const { programs } = usePrograms();
+  const { videos } = useVideos();
   const { sessionLogs } = useHomeSessionCache();
   const activeProgramIds = useMemo(() => resolveActiveProgramIds(user), [user]);
 
@@ -56,15 +59,28 @@ export default function ProgramsScreen() {
     }
   }, [tab]);
 
-  const filters = useMemo(
-    () => getMethodLevelFilters(methods, t('programs.filters.all')),
-    [methods, t]
+  // Les niveaux viennent des cours, pas du sous-titre de la rubrique : c'est
+  // le seul endroit où « Grands débutants » existe réellement.
+  const methodIdsByLevel = useMemo(
+    () => getMethodIdsByLevel(videos, programs, methods),
+    [videos, programs, methods]
   );
 
-  const filteredMethods = useMemo(
-    () => filterMethodsByLevel(methods, activeFilter),
-    [methods, activeFilter]
+  const filters = useMemo(
+    () =>
+      getMethodLevelFiltersFromCourses(
+        methodIdsByLevel,
+        t('programs.filters.all'),
+        (level) => t(`library.levels.${level}`)
+      ),
+    [methodIdsByLevel, t]
   );
+
+  const filteredMethods = useMemo(() => {
+    if (activeFilter === 'all') return methods;
+    const allowed = methodIdsByLevel.get(activeFilter as VideoLevel);
+    return allowed ? methods.filter((method) => allowed.has(method.id)) : [];
+  }, [methods, activeFilter, methodIdsByLevel]);
 
   const openMethod = (methodId: string) => {
     void navigateToMethod(methodId);
@@ -149,6 +165,7 @@ export default function ProgramsScreen() {
                   key={method.id}
                   program={methodToCardProgram(method)}
                   hideDuration
+                  showDescription
                   onPress={() => openMethod(method.id)}
                   style={cardWidth ? { width: cardWidth } : undefined}
                 />

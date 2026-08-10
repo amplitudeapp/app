@@ -6,6 +6,7 @@ import {
   getMethodLevelFilters,
   getProgramSubtitleLabel,
   getVideoLevelFilters,
+  getMethodIdsByLevel,
   groupVideosByMethod,
 } from './programDisplay';
 
@@ -186,5 +187,63 @@ describe('groupVideosByMethod', () => {
 
   it('returns nothing when there is no course at all', () => {
     expect(groupVideosByMethod([], programs, methods)).toEqual([]);
+  });
+});
+
+/**
+ * The Methods tab used to build its level filter from each section's subtitle —
+ * free text like "Débutants / intermédiaires". A section whose courses include
+ * a "Grands débutants" one therefore never appeared under that filter, and the
+ * level simply could not be picked: no subtitle carried it.
+ *
+ * Levels belong to courses, so the filter is derived from courses.
+ */
+describe('getMethodIdsByLevel', () => {
+  const methods = [
+    { id: 'm-hip', title: 'Mobilité de hanches', sortOrder: 1 },
+    { id: 'm-soft', title: 'Stretching doux', sortOrder: 2 },
+  ] as Parameters<typeof groupVideosByMethod>[2];
+
+  const programs = [
+    { id: 'p-hip', methodId: 'm-hip' },
+    { id: 'p-soft', methodId: 'm-soft' },
+  ];
+
+  const videos = [
+    { id: 'v1', programId: 'p-hip', level: 'grands-debutants' as const },
+    { id: 'v2', programId: 'p-hip', level: 'debutants-confirmes' as const },
+    { id: 'v3', programId: 'p-soft', level: 'tous-niveaux' as const },
+    { id: 'v4', programId: 'p-soft', level: undefined },
+  ];
+
+  it('lists a section under every level its courses carry', () => {
+    const byLevel = getMethodIdsByLevel(videos, programs, methods);
+
+    expect([...(byLevel.get('grands-debutants') ?? [])]).toEqual(['m-hip']);
+    expect([...(byLevel.get('debutants-confirmes') ?? [])]).toEqual(['m-hip']);
+    expect([...(byLevel.get('tous-niveaux') ?? [])]).toEqual(['m-soft']);
+  });
+
+  it('surfaces « Grands débutants » even though no subtitle mentions it', () => {
+    const byLevel = getMethodIdsByLevel(videos, programs, methods);
+
+    expect(byLevel.has('grands-debutants')).toBe(true);
+  });
+
+  it('ignores courses with no level', () => {
+    const byLevel = getMethodIdsByLevel(videos, programs, methods);
+    const all = [...byLevel.values()].flatMap((set) => [...set]);
+
+    expect(all.filter((id) => id === 'm-soft')).toHaveLength(1);
+  });
+
+  it('ignores a course whose program is unknown', () => {
+    const byLevel = getMethodIdsByLevel(
+      [{ id: 'v9', programId: 'p-deleted', level: 'debutants' as const }],
+      programs,
+      methods
+    );
+
+    expect(byLevel.size).toBe(0);
   });
 });
