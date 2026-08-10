@@ -22,6 +22,7 @@ import type { AppShadows } from '../../src/theme/shadows';
 
 import { useThemedStyles } from '../../src/hooks/useThemedStyles';
 import { useTheme } from '../../src/context/ThemeContext';
+import { CommunityAvatar } from '../../src/components/community/CommunityAvatar';
 
 export default function CommunityMemberScreen() {
   const styles = useThemedStyles(createStyles);
@@ -80,10 +81,13 @@ export default function CommunityMemberScreen() {
       ) : (
         <>
           <View style={styles.header}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {profile.firstName?.charAt(0) ?? 'A'}
-              </Text>
+            <View style={styles.avatarWrap}>
+              <CommunityAvatar
+                name={displayName}
+                avatarUrl={profile.avatarUrl}
+                size={80}
+                fallbackColor={colors.accent}
+              />
             </View>
             <Text style={styles.name}>{displayName}</Text>
             {profile.shareStatsCommunity ? (
@@ -152,20 +156,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   loader: { marginTop: spacing.xxl },
   empty: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   header: { alignItems: 'center', marginBottom: spacing.xl },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  avatarText: {
-    ...typography.h2,
-    color: colors.textInverse,
-    fontFamily: 'Satoshi-Bold',
-  },
+  avatarWrap: { marginBottom: spacing.md },
   name: { ...typography.h2, color: colors.text },
   badge: {
     flexDirection: 'row',

@@ -16,6 +16,7 @@ import type { AppShadows } from '../../theme/shadows';
 
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { CommunityAvatar } from './CommunityAvatar';
 
 interface PostCardProps {
   post: CommunityPost;
@@ -42,11 +43,12 @@ export function PostCard({ post, onLike, onComment, onPressProfile }: PostCardPr
         accessibilityRole={onPressProfile ? 'button' : undefined}
         accessibilityLabel={`Profil de ${post.userName}`}
       >
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {(post.userName.trim() || '?').charAt(0).toUpperCase()}
-          </Text>
-        </View>
+        <CommunityAvatar
+          name={post.userName}
+          avatarUrl={post.userAvatarUrl}
+          size={44}
+          fallbackColor={colors.accent}
+        />
         <View style={styles.headerInfo}>
           <View style={styles.nameRow}>
             <Text style={styles.userName}>{post.userName}</Text>
@@ -105,15 +107,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       ...shadows.sm,
     },
     header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-    avatar: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.full,
-      backgroundColor: colors.accent,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: { ...typography.label, color: colors.textInverse, fontSize: 18, fontFamily: 'Satoshi-Bold' },
     headerInfo: { flex: 1, marginLeft: spacing.sm },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     userName: { ...typography.label, color: colors.text },

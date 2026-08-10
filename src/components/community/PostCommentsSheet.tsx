@@ -24,6 +24,7 @@ import type { AppShadows } from '../../theme/shadows';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import { useTheme } from '../../context/ThemeContext';
 import { useTranslation } from '../../context/LocaleContext';
+import { CommunityAvatar } from './CommunityAvatar';
 
 interface PostCommentsSheetProps {
   visible: boolean;
@@ -131,11 +132,12 @@ export function PostCommentsSheet({
                 ) : (
                   comments.map((comment) => (
                     <View key={comment.id} style={styles.commentRow}>
-                      <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>
-                          {(comment.userName.trim() || '?').charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
+                      <CommunityAvatar
+                        name={comment.userName}
+                        avatarUrl={comment.userAvatarUrl}
+                        size={36}
+                        fallbackColor={colors.accentSubtle}
+                      />
                       <View style={styles.commentBody}>
                         <View style={styles.commentHeader}>
                           <Text style={styles.commentAuthor}>{comment.userName}</Text>
@@ -243,19 +245,6 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.sm,
-    },
-    avatar: {
-      width: 36,
-      height: 36,
-      borderRadius: radius.full,
-      backgroundColor: colors.accentSubtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: {
-      ...typography.label,
-      color: colors.accentText,
-      fontFamily: 'Satoshi-Bold',
     },
     commentBody: {
       flex: 1,
