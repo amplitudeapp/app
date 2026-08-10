@@ -3,10 +3,18 @@ import { View, Text, Image, StyleSheet } from 'react-native';
 import { format } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { formatAngle } from '../../lib/angleMeasure';
+import { computeCropWindow } from '../../lib/photoCrop';
 import { spacing, radius, typography } from '../../theme';
 import { AppColors } from '../../theme/colors';
 import { useThemedStyles } from '../../hooks/useThemedStyles';
 import type { ProgressMeasurement } from '../../types';
+
+/** Format de sortie : 9:16, celui des stories et des Reels. */
+export const SHAREABLE_RATIO = 9 / 16;
+export const SHAREABLE_OUTPUT = { width: 1080, height: 1920 };
+
+/** Chaque photo occupe un bandeau paysage : deux tiennent dans un 9:16. */
+const PHOTO_RATIO = 4 / 3;
 
 type Props = {
   before: ProgressMeasurement;
@@ -18,17 +26,16 @@ type Props = {
   beforeLabel: string;
   afterLabel: string;
   deltaLabel: string;
-  /** Largeur de rendu. La capture est ensuite mise à l'échelle par pixelRatio. */
+  /** Largeur de rendu ; la hauteur en découle pour tenir le 9:16. */
   width: number;
 };
 
 /**
  * Mise en page de l'image exportée — volontairement distincte de l'écran.
  *
- * Ce qui est lisible dans l'app ne l'est plus une fois l'image sortie de son
- * contexte : hors de l'app, il faut la marque, les deux dates et les deux
- * angles pour que le comparatif se comprenne seul. On ne capture donc pas
- * l'écran, on compose un rendu fait pour être partagé.
+ * Hors de l'app, le comparatif doit se comprendre seul : d'où la marque, les
+ * deux dates et les deux angles. Le cadre est fixé à 9:16 pour tomber juste sur
+ * les formats où ces images circulent.
  */
 export function ShareableComparison({
   before,
@@ -44,22 +51,37 @@ export function ShareableComparison({
 }: Props) {
   const styles = useThemedStyles(createStyles);
   const day = (iso: string) => format(new Date(iso), 'd MMMM yyyy', { locale: dateLocale });
+  const scale = width / SHAREABLE_OUTPUT.width;
 
   return (
-    <View style={[styles.card, { width }]}>
-      <Text style={styles.brand}>AMPLITUDE</Text>
+    <View style={[styles.card, { width, height: width / SHAREABLE_RATIO }]}>
+      <Text style={[styles.brand, { fontSize: 52 * scale, letterSpacing: 6 * scale }]}>
+        AMPLITUDE
+      </Text>
 
       <View style={styles.photos}>
-        <Panel url={beforeUrl} label={beforeLabel} date={day(before.recordedAt)} value={before.value} />
-        <Panel url={afterUrl} label={afterLabel} date={day(after.recordedAt)} value={after.value} />
+        <Panel
+          url={beforeUrl}
+          measurement={before}
+          label={beforeLabel}
+          date={day(before.recordedAt)}
+          scale={scale}
+        />
+        <Panel
+          url={afterUrl}
+          measurement={after}
+          label={afterLabel}
+          date={day(after.recordedAt)}
+          scale={scale}
+        />
       </View>
 
       {delta !== null ? (
         <View style={styles.deltaRow}>
-          <Text style={styles.deltaValue}>
+          <Text style={[styles.deltaValue, { fontSize: 96 * scale }]}>
             {delta > 0 ? `+${formatAngle(delta)}` : formatAngle(delta)}
           </Text>
-          <Text style={styles.deltaLabel}>{deltaLabel}</Text>
+          <Text style={[styles.deltaLabel, { fontSize: 30 * scale }]}>{deltaLabel}</Text>
         </View>
       ) : null}
     </View>
@@ -68,24 +90,50 @@ export function ShareableComparison({
 
 function Panel({
   url,
+  measurement,
   label,
   date,
-  value,
+  scale,
 }: {
   url?: string;
+  measurement: ProgressMeasurement;
   label: string;
   date: string;
-  value: number;
+  scale: number;
 }) {
   const styles = useThemedStyles(createStyles);
+  const [box, setBox] = React.useState({ width: 0, height: 0 });
+
+  // Cadrage autour des points de mesure : la posture évaluée reste dans le
+  // cadre quel que soit le recadrage imposé par le format.
+  const crop = computeCropWindow(measurement.points, PHOTO_RATIO);
 
   return (
     <View style={styles.panel}>
-      {url ? <Image source={{ uri: url }} style={styles.photo} resizeMode="cover" /> : null}
+      <View
+        style={[styles.photoFrame, { aspectRatio: PHOTO_RATIO }]}
+        onLayout={(event) => setBox(event.nativeEvent.layout)}
+      >
+        {url && box.width > 0 ? (
+          <Image
+            source={{ uri: url }}
+            style={{
+              position: 'absolute',
+              width: box.width / crop.width,
+              height: box.height / crop.height,
+              left: -(crop.x / crop.width) * box.width,
+              top: -(crop.y / crop.height) * box.height,
+            }}
+            resizeMode="cover"
+          />
+        ) : null}
+      </View>
       <View style={styles.caption}>
-        <Text style={styles.captionLabel}>{label}</Text>
-        <Text style={styles.captionDate}>{date}</Text>
-        <Text style={styles.captionAngle}>{formatAngle(value)}</Text>
+        <Text style={[styles.captionLabel, { fontSize: 30 * scale }]}>{label}</Text>
+        <Text style={[styles.captionDate, { fontSize: 28 * scale }]}>{date}</Text>
+        <Text style={[styles.captionAngle, { fontSize: 44 * scale }]}>
+          {formatAngle(measurement.value)}
+        </Text>
       </View>
     </View>
   );
@@ -95,46 +143,38 @@ function createStyles(colors: AppColors) {
   return StyleSheet.create({
     card: {
       backgroundColor: colors.background,
-      padding: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.xl,
+      justifyContent: 'space-between',
     },
     brand: {
       ...typography.h2,
       color: colors.accentText,
-      fontSize: 20,
-      letterSpacing: 3,
       textAlign: 'center',
-      marginBottom: spacing.md,
     },
-    photos: { gap: spacing.sm },
+    photos: { gap: spacing.md },
     panel: {
       borderRadius: radius.lg,
       overflow: 'hidden',
       backgroundColor: colors.surface,
     },
-    photo: { width: '100%', aspectRatio: 3 / 4 },
+    photoFrame: {
+      width: '100%',
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceMuted,
+    },
     caption: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.md,
-      padding: spacing.lg,
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
     },
-    captionLabel: { ...typography.label, color: colors.accentText, fontSize: 13 },
-    captionDate: { ...typography.body, color: colors.textMuted, fontSize: 12, flex: 1 },
-    captionAngle: { ...typography.h2, color: colors.text, fontSize: 20 },
-    deltaRow: {
-      alignItems: 'center',
-      marginTop: spacing.md,
-    },
-    deltaValue: {
-      ...typography.h1,
-      color: colors.accentText,
-      fontSize: 34,
-    },
-    deltaLabel: {
-      ...typography.body,
-      color: colors.textMuted,
-      fontSize: 13,
-      marginTop: 2,
-    },
+    captionLabel: { ...typography.label, color: colors.accentText },
+    captionDate: { ...typography.body, color: colors.textMuted, flex: 1 },
+    captionAngle: { ...typography.h2, color: colors.text },
+    deltaRow: { alignItems: 'center' },
+    deltaValue: { ...typography.h1, color: colors.accentText },
+    deltaLabel: { ...typography.body, color: colors.textMuted },
   });
 }

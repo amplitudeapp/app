@@ -29,7 +29,11 @@ import { resolveProgressPhotoUrls } from '../src/lib/progressPhotoUpload';
 import { spacing, radius, typography } from '../src/theme';
 import { AppColors } from '../src/theme/colors';
 import type { AppShadows } from '../src/theme/shadows';
-import { ShareableComparison } from '../src/components/progress/ShareableComparison';
+import {
+  ShareableComparison,
+  SHAREABLE_OUTPUT,
+  SHAREABLE_RATIO,
+} from '../src/components/progress/ShareableComparison';
 import type { ProgressMeasurement } from '../src/types';
 
 /** Draws the recorded angle back onto the photo, when the points were saved. */
@@ -148,10 +152,13 @@ export default function ComparePhotosScreen() {
   const [busy, setBusy] = useState<'share' | 'save' | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const shareableRef = useRef<View>(null);
-  // L'image est capturée au pixelRatio de l'appareil : rendue à la largeur de
-  // l'écran, elle sort en 750 à 1290 px de large, largement suffisant pour être
-  // partagée.
-  const previewWidth = Dimensions.get('window').width;
+  // L'aperçu doit tenir ENTIER à l'écran : drawViewHierarchyInRect ne dessine
+  // que ce qui est rendu, donc tout débord serait absent de l'image.
+  const previewWidth = (() => {
+    const screen = Dimensions.get('window');
+    const available = screen.height - insets.top - insets.bottom - 180;
+    return Math.min(screen.width - spacing.lg * 2, available * SHAREABLE_RATIO);
+  })();
 
   useEffect(() => {
     if (!user?.id) return;
@@ -228,6 +235,10 @@ export default function ComparePhotosScreen() {
         format: 'png',
         quality: 1,
         result: 'tmpfile',
+        // Sortie fixe 1080×1920. L'aperçu est rendu au même ratio, donc c'est
+        // une mise à l'échelle, jamais une déformation.
+        width: SHAREABLE_OUTPUT.width,
+        height: SHAREABLE_OUTPUT.height,
       });
 
       if (mode === 'save') {
@@ -341,7 +352,7 @@ export default function ComparePhotosScreen() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.previewScroll}>
+          <View style={styles.previewScroll}>
             {before && after ? (
               <View ref={shareableRef} collapsable={false}>
                 <ShareableComparison
@@ -358,7 +369,7 @@ export default function ComparePhotosScreen() {
                 />
               </View>
             ) : null}
-          </ScrollView>
+          </View>
 
           <View style={[styles.previewActions, { paddingBottom: insets.bottom + spacing.md }]}>
             <TouchableOpacity
@@ -463,7 +474,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
       paddingVertical: spacing.md,
     },
     previewTitle: { ...typography.h3, color: colors.text },
-    previewScroll: { paddingBottom: spacing.lg },
+    previewScroll: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     previewActions: {
       flexDirection: 'row',
       gap: spacing.sm,
