@@ -34,17 +34,52 @@ type Props = {
   measurements: ProgressMeasurement[];
   photoUrls: Map<string, string>;
   heroMeasurement?: ProgressMeasurement;
+  /** Prévient l'écran parent qu'une mesure a disparu, pour qu'il rafraîchisse. */
+  onDeleted?: (measurementId: string) => void;
 };
 
-export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement }: Props) {
+export function ProgressPhotoGallery({
+  measurements,
+  photoUrls,
+  heroMeasurement,
+  onDeleted,
+}: Props) {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const { t, dateLocale } = useTranslation();
   const insets = useSafeAreaInsets();
   const [viewer, setViewer] = useState<ProgressMeasurement | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const router = useRouter();
   const { user } = useAuth();
+
+  /** Suppression irréversible : on la fait confirmer, jamais en un seul geste. */
+  function confirmDelete(measurement: ProgressMeasurement) {
+    Alert.alert(t('progress.deleteConfirmTitle'), t('progress.deleteConfirmBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('progress.deleteConfirmAction'),
+        style: 'destructive',
+        onPress: () => void remove(measurement),
+      },
+    ]);
+  }
+
+  async function remove(measurement: ProgressMeasurement) {
+    if (deleting) return;
+
+    setDeleting(true);
+    try {
+      await api.progress.deleteMeasurement(measurement.id);
+      setViewer(null);
+      onDeleted?.(measurement.id);
+    } catch {
+      Alert.alert(t('common.error'), t('progress.deleteFailed'));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   /**
    * Body photos are private by default: sharing is always an explicit,
@@ -201,6 +236,19 @@ export function ProgressPhotoGallery({ measurements, photoUrls, heroMeasurement 
                     {sharing ? t('common.loading') : t('progress.shareToCommunity')}
                   </Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={() => confirmDelete(viewer)}
+                  disabled={deleting}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('progress.deletePhoto')}
+                >
+                  <Ionicons name="trash-outline" size={18} color={colors.coral} />
+                  <Text style={styles.deleteBtnText}>
+                    {deleting ? t('common.loading') : t('progress.deletePhoto')}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </>
           ) : null}
@@ -333,6 +381,21 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     shareBtnText: {
       ...typography.label,
       color: colors.textInverse,
+    },
+    // Discret et secondaire : la suppression ne doit jamais concurrencer le
+    // partage dans le regard, seulement rester atteignable.
+    deleteBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.sm,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.lg,
+    },
+    deleteBtnText: {
+      ...typography.bodySmall,
+      color: colors.coral,
     },
     viewerFooter: {
       alignItems: 'center',

@@ -20,6 +20,7 @@ import {
   ScheduledSession,
 } from '../../types';
 import { assertSupabaseConfigured } from '../../lib/config';
+import { resolveDeletableStoragePath } from '../../lib/progressPhotoDelete';
 
 export const userDataService = {
   async getSessionLogs(userId: string): Promise<SessionLog[]> {
@@ -328,6 +329,51 @@ export const userDataService = {
 
     if (error) throw error;
     return mapMeasurement(row);
+  },
+
+  /**
+   * Supprime une mesure et la photo qui va avec.
+   *
+   * Le fichier part en premier : si la ligne était supprimée d'abord et que le
+   * stockage échouait, il resterait un fichier que plus rien ne référence, donc
+   * invisible et impossible à nettoyer depuis l'app. Dans l'ordre inverse, un
+   * échec laisse une mesure sans photo — visible, et l'utilisateur peut
+   * réessayer.
+   *
+   * La copie éventuellement partagée dans « community-photos » n'est pas
+   * touchée : elle a été publiée volontairement, la retirer est une autre
+   * action, avec son propre consentement.
+   */
+  async deleteMeasurement(userId: string, measurementId: string): Promise<void> {
+    assertSupabaseConfigured();
+    const sb = getSupabase()!;
+
+    const { data: row, error: readError } = await sb
+      .from('progress_measurements')
+      .select('photo_url')
+      .eq('id', measurementId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (readError) throw readError;
+    if (!row) return;
+
+    const path = resolveDeletableStoragePath(row.photo_url);
+    if (path) {
+      const { error: storageError } = await sb.storage.from('progress-photos').remove([path]);
+      // Un fichier déjà absent ne doit pas empêcher de retirer la mesure.
+      if (storageError) {
+        console.warn('[measurements] photo delete failed:', storageError.message);
+      }
+    }
+
+    const { error } = await sb
+      .from('progress_measurements')
+      .delete()
+      .eq('id', measurementId)
+      .eq('user_id', userId);
+
+    if (error) throw error;
   },
 
   async getCommunityPosts(userId?: string): Promise<CommunityPost[]> {

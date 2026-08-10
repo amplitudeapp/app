@@ -201,6 +201,12 @@ export const api = {
       if (!user) throw new Error('Not authenticated');
       return userDataService.addMeasurement(user.id, data);
     },
+
+    async deleteMeasurement(measurementId: string): Promise<void> {
+      const user = await api.auth.getStoredUser();
+      if (!user) throw new Error('Not authenticated');
+      return userDataService.deleteMeasurement(user.id, measurementId);
+    },
   },
 
   community: {

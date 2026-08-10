@@ -263,6 +263,12 @@ export const fr = {
   },
   progress: {
     shareToCommunity: 'Partager dans la communauté',
+    deletePhoto: 'Supprimer cette photo',
+    deleteConfirmTitle: 'Supprimer cette mesure ?',
+    deleteConfirmBody:
+      'La photo et la mesure seront définitivement supprimées. Cette action est irréversible.',
+    deleteConfirmAction: 'Supprimer',
+    deleteFailed: 'La suppression a échoué. Réessayez.',
     shareConfirmTitle: 'Partager cette photo ?',
     shareConfirmBody:
       'Elle sera visible par tous les membres de la communauté. Votre photo d’origine reste privée ; seule une copie est publiée. Vous pourrez supprimer la publication à tout moment.',

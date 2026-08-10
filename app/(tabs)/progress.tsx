@@ -362,6 +362,9 @@ export default function ProgressScreen() {
                 measurements={filtered}
                 photoUrls={photoUrls}
                 heroMeasurement={latest}
+                onDeleted={(id) =>
+                  setMeasurements((prev) => prev.filter((m) => m.id !== id))
+                }
               />
             ) : filtered.length > 0 ? (
               <Text style={styles.noPhotosHint}>{t('progress.noPhotosInPeriod')}</Text>

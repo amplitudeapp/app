@@ -259,6 +259,12 @@ export const en = {
   },
   progress: {
     shareToCommunity: 'Share with the community',
+    deletePhoto: 'Delete this photo',
+    deleteConfirmTitle: 'Delete this measurement?',
+    deleteConfirmBody:
+      'The photo and the measurement will be permanently deleted. This cannot be undone.',
+    deleteConfirmAction: 'Delete',
+    deleteFailed: 'Deletion failed. Please try again.',
     shareConfirmTitle: 'Share this photo?',
     shareConfirmBody:
       'It will be visible to every community member. Your original photo stays private; only a copy is published. You can delete the post at any time.',
