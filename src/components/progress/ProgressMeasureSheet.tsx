@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
+  Alert,
   Animated,
   Dimensions,
+  Modal,
+  Platform,
+  Pressable,
   ScrollView,
-  Alert,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -81,10 +82,16 @@ export function ProgressMeasureSheet({ visible, onClose, onPhotoReady }: Props) 
   async function pickImage(source: 'camera' | 'library') {
     if (!selectedPresetKey) return;
 
+    // Sur Android, choisir une photo passe par le sélecteur système, qui ne
+    // demande aucune permission — et Google Play refuse les apps qui réclament
+    // READ_MEDIA_IMAGES quand ce sélecteur suffit. La caméra, elle, en a
+    // toujours besoin.
     const perm =
       source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        : Platform.OS === 'android'
+          ? { granted: true }
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!perm.granted) {
       Alert.alert(

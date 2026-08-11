@@ -50,10 +50,13 @@ export function ProfileAvatarPicker({
   }, [t]);
 
   const openLibrary = useCallback(async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showPermissionAlert();
-      return;
+    // Voir ProgressMeasureSheet : le sélecteur système Android ne demande rien.
+    if (Platform.OS !== 'android') {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        showPermissionAlert();
+        return;
+      }
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
