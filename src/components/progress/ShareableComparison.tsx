@@ -13,8 +13,12 @@ import type { ProgressMeasurement } from '../../types';
 export const SHAREABLE_RATIO = 9 / 16;
 export const SHAREABLE_OUTPUT = { width: 1080, height: 1920 };
 
-/** Chaque photo occupe un bandeau paysage : deux tiennent dans un 9:16. */
-const PHOTO_RATIO = 4 / 3;
+/**
+ * Chaque photo occupe un bandeau paysage. En 4:3 les deux bandeaux, le titre,
+ * les légendes et l'écart totalisaient 1922 px pour une carte de 1920 : le bloc
+ * de progression sortait du cadre. En 3:2 il reste ~170 px de marge.
+ */
+const PHOTO_RATIO = 3 / 2;
 
 type Props = {
   before: ProgressMeasurement;
@@ -151,8 +155,9 @@ function createStyles(colors: AppColors) {
       ...typography.h2,
       color: colors.accentText,
       textAlign: 'center',
+      flexShrink: 0,
     },
-    photos: { gap: spacing.md },
+    photos: { gap: spacing.md, flexShrink: 1 },
     panel: {
       borderRadius: radius.lg,
       overflow: 'hidden',
@@ -173,7 +178,7 @@ function createStyles(colors: AppColors) {
     captionLabel: { ...typography.label, color: colors.accentText },
     captionDate: { ...typography.body, color: colors.textMuted, flex: 1 },
     captionAngle: { ...typography.h2, color: colors.text },
-    deltaRow: { alignItems: 'center', paddingBottom: spacing.sm },
+    deltaRow: { alignItems: 'center', paddingBottom: spacing.sm, flexShrink: 0 },
     deltaValue: { ...typography.h1, color: colors.accentText },
     deltaLabel: { ...typography.body, color: colors.textMuted },
   });
