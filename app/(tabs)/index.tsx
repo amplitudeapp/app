@@ -17,6 +17,7 @@ import { useProgramRunLogs } from '../../src/hooks/useProgramRunLogs';
 import { openSession } from '../../src/navigation/sessionNavigation';
 import { openMethod as navigateToMethod } from '../../src/navigation/methodNavigation';
 import { methodToCardProgram } from '../../src/lib/mappers';
+import { splitScheduledSessions } from '../../src/lib/scheduledSessions';
 import { resolveActiveProgramIds } from '../../src/lib/activePrograms';
 import {
   getProgramComplementaryVideos,
@@ -94,13 +95,19 @@ export default function HomeScreen() {
     [primaryProgram, primaryVideos]
   );
 
-  const plannedSessions = useMemo(
-    () =>
-      scheduledSessions
-        .filter((item) => item.status === 'planned')
-        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)),
+  // Deux listes distinctes : trier toutes les séances par date et garder les
+  // premières faisait remonter juillet indéfiniment chez un membre qui avait
+  // planifié puis rien fait.
+  const { overdue, upcoming } = useMemo(
+    () => splitScheduledSessions(scheduledSessions),
     [scheduledSessions]
   );
+  // Deux rappels au maximum : au-delà, la liste décourage plus qu'elle n'aide.
+  const plannedSessions = useMemo(
+    () => [...overdue.slice(0, 2), ...upcoming.slice(0, 3)],
+    [overdue, upcoming]
+  );
+  const overdueIds = useMemo(() => new Set(overdue.map((s) => s.id)), [overdue]);
 
   const startPlannedSession = (item: ScheduledSession) => {
     openSession(item.videoId, { scheduledId: item.id, returnTo: '/(tabs)' });
@@ -169,7 +176,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           <Card elevated style={styles.scheduledCard}>
-            {plannedSessions.slice(0, 3).map((item, index) => (
+            {plannedSessions.map((item, index) => (
               <TouchableOpacity
                 key={item.id}
                 style={[styles.scheduledRow, index > 0 && styles.scheduledRowBorder]}
@@ -177,16 +184,25 @@ export default function HomeScreen() {
                 activeOpacity={0.85}
               >
                 <View style={styles.scheduledIcon}>
-                  <Ionicons name="calendar-outline" size={18} color={colors.accentText} />
+                  <Ionicons
+                    name={overdueIds.has(item.id) ? 'alert-circle-outline' : 'calendar-outline'}
+                    size={18}
+                    color={overdueIds.has(item.id) ? colors.coral : colors.accentText}
+                  />
                 </View>
                 <View style={styles.scheduledInfo}>
                   <Text style={styles.scheduledTitle} numberOfLines={1}>
                     {item.videoTitle}
                   </Text>
-                  <Text style={styles.scheduledMeta}>
+                  <Text
+                    style={[
+                      styles.scheduledMeta,
+                      overdueIds.has(item.id) && styles.scheduledMetaOverdue,
+                    ]}
+                  >
                     {format(parseISO(item.scheduledDate), 'EEEE d MMMM', { locale: dateLocale })}
                     {' · '}
-                    {t('calendar.planned')}
+                    {overdueIds.has(item.id) ? t('home.sessionOverdue') : t('calendar.planned')}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -336,6 +352,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   scheduledInfo: { flex: 1, minWidth: 0 },
   scheduledTitle: { ...typography.label, color: colors.text },
   scheduledMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 2, textTransform: 'capitalize' },
+  scheduledMetaOverdue: { color: colors.coral },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
