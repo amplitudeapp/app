@@ -16,7 +16,9 @@ create policy "measurements_read_shared" on public.progress_measurements
     )
   );
 
-create or replace view public.community_posts_feed as
+-- Column order changes, so the view must be recreated rather than replaced.
+drop view if exists public.community_posts_feed;
+create view public.community_posts_feed as
 select
   p.id,
   p.user_id,
