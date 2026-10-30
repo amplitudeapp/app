@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResponsive } from '../../src/hooks/useResponsive';
@@ -18,6 +18,9 @@ import { openSession } from '../../src/navigation/sessionNavigation';
 import { openMethod as navigateToMethod } from '../../src/navigation/methodNavigation';
 import { methodToCardProgram } from '../../src/lib/mappers';
 import { splitScheduledSessions } from '../../src/lib/scheduledSessions';
+import { refreshHomeSessionCache } from '../../src/lib/homeSessionCache';
+import { cancelPlannedSessionReminder } from '../../src/lib/scheduledSessionReminders';
+import { api } from '../../src/services/api/client';
 import { resolveActiveProgramIds } from '../../src/lib/activePrograms';
 import {
   getProgramComplementaryVideos,
@@ -98,8 +101,10 @@ export default function HomeScreen() {
   // Deux listes distinctes : trier toutes les séances par date et garder les
   // premières faisait remonter juillet indéfiniment chez un membre qui avait
   // planifié puis rien fait.
+  // Au-delà de deux semaines, un rappel n'aide plus personne : il pèse. La
+  // séance reste dans le calendrier à sa date, rien n'est effacé.
   const { overdue, upcoming } = useMemo(
-    () => splitScheduledSessions(scheduledSessions),
+    () => splitScheduledSessions(scheduledSessions, new Date(), { maxOverdueDays: 14 }),
     [scheduledSessions]
   );
   // Deux rappels au maximum : au-delà, la liste décourage plus qu'elle n'aide.
@@ -111,6 +116,27 @@ export default function HomeScreen() {
 
   const startPlannedSession = (item: ScheduledSession) => {
     openSession(item.videoId, { scheduledId: item.id, returnTo: '/(tabs)' });
+  };
+
+  const confirmRemovePlanned = (scheduledId: string) => {
+    if (!user?.id) return;
+
+    Alert.alert(t('calendar.removePlanned'), t('calendar.removeConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('calendar.removePlanned'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.sessions.deleteScheduled(user.id, scheduledId);
+            await cancelPlannedSessionReminder(scheduledId);
+            await refreshHomeSessionCache(user.id);
+          } catch {
+            Alert.alert(t('common.error'), t('calendar.removeFailed'));
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -183,29 +209,35 @@ export default function HomeScreen() {
                 onPress={() => startPlannedSession(item)}
                 activeOpacity={0.85}
               >
+                {/* Même icône, même couleur qu'une séance à venir : une séance
+                    passée se constate, elle n'a pas à alerter. La date suffit à
+                    la situer. */}
                 <View style={styles.scheduledIcon}>
-                  <Ionicons
-                    name={overdueIds.has(item.id) ? 'alert-circle-outline' : 'calendar-outline'}
-                    size={18}
-                    color={overdueIds.has(item.id) ? colors.coral : colors.accentText}
-                  />
+                  <Ionicons name="calendar-outline" size={18} color={colors.accentText} />
                 </View>
                 <View style={styles.scheduledInfo}>
                   <Text style={styles.scheduledTitle} numberOfLines={1}>
                     {item.videoTitle}
                   </Text>
-                  <Text
-                    style={[
-                      styles.scheduledMeta,
-                      overdueIds.has(item.id) && styles.scheduledMetaOverdue,
-                    ]}
-                  >
+                  <Text style={styles.scheduledMeta}>
                     {format(parseISO(item.scheduledDate), 'EEEE d MMMM', { locale: dateLocale })}
                     {' · '}
                     {overdueIds.has(item.id) ? t('home.sessionOverdue') : t('calendar.planned')}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                {overdueIds.has(item.id) ? (
+                  <TouchableOpacity
+                    onPress={() => confirmRemovePlanned(item.id)}
+                    style={styles.scheduledRemove}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('calendar.removePlanned')}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ) : (
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                )}
               </TouchableOpacity>
             ))}
           </Card>
@@ -352,7 +384,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
   scheduledInfo: { flex: 1, minWidth: 0 },
   scheduledTitle: { ...typography.label, color: colors.text },
   scheduledMeta: { ...typography.bodySmall, color: colors.textMuted, marginTop: 2, textTransform: 'capitalize' },
-  scheduledMetaOverdue: { color: colors.coral },
+  scheduledRemove: { padding: spacing.xs },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

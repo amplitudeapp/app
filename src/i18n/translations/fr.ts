@@ -149,7 +149,7 @@ export const fr = {
     programSessionsProgress: '{{completed}}/{{total}} séances',
     programProgressPercent: '{{percent}} % de progression',
     programWeek: 'Semaine {{week}}/{{total}}',
-    sessionOverdue: 'Non faite',
+    sessionOverdue: 'Non pointée',
     // Une bibliothèque de cours n'a pas d'avancement d'ensemble : on annonce ce
     // qui est vrai, le nombre de séances faites. Tournure sans accord variable,
     // le moteur i18n ne gère pas les pluriels.
@@ -251,6 +251,7 @@ export const fr = {
     completed: 'Terminée',
     removePlanned: 'Retirer du calendrier',
     removeConfirm: 'Retirer cette séance planifiée ?',
+    removeFailed: 'Impossible de retirer cette séance. Réessayez.',
     scheduleError: 'Impossible de planifier cette séance. Réessayez.',
     startSession: 'Commencer',
     thisWeek: 'Cette semaine',

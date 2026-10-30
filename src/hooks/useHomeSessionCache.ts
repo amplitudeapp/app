@@ -7,6 +7,7 @@ import {
   refreshHomeSessionCache,
   subscribeHomeSessionCache,
 } from '../lib/homeSessionCache';
+import { syncScheduledSessionsFromLogs } from '../lib/scheduledSessionsSync';
 import type { ScheduledSession, SessionLog } from '../types';
 
 const EMPTY_LOGS: SessionLog[] = [];
@@ -35,6 +36,14 @@ export function useHomeSessionCache() {
       // Différer la sync pour laisser passer le catalogue (méthodes / explorer).
       setTimeout(() => {
         void syncActiveProgramsFromLogs(user, latest.logs, updateUser);
+        void syncScheduledSessionsFromLogs(user.id, latest.scheduled, latest.logs).then(
+          (doneIds) => {
+            // Le cache mémoire garde le statut « planned » : sans ce
+            // rafraîchissement, la séance réapparaît en retard jusqu'au
+            // prochain focus.
+            if (doneIds.length > 0) void refreshHomeSessionCache(user.id);
+          }
+        );
       }, 3000);
     });
   }, [updateUser, user]);

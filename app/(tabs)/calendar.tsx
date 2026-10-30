@@ -152,9 +152,13 @@ export default function CalendarScreen() {
         text: t('calendar.removePlanned'),
         style: 'destructive',
         onPress: async () => {
-          await api.sessions.deleteScheduled(user.id, scheduledId);
-          await cancelPlannedSessionReminder(scheduledId);
-          loadCalendarData();
+          try {
+            await api.sessions.deleteScheduled(user.id, scheduledId);
+            await cancelPlannedSessionReminder(scheduledId);
+            loadCalendarData();
+          } catch {
+            Alert.alert(t('common.error'), t('calendar.removeFailed'));
+          }
         },
       },
     ]);
@@ -282,6 +286,17 @@ export default function CalendarScreen() {
               <Text style={styles.sessionMeta}>{t('calendar.planned')}</Text>
             </View>
             <Ionicons name="play-circle" size={22} color={colors.accentText} />
+            {/* L'appui long reste, mais il ne se devinait pas : c'était le seul
+                de l'app. Le bouton rend la suppression trouvable. */}
+            <TouchableOpacity
+              onPress={() => handleRemovePlanned(item.id)}
+              style={styles.removeBtn}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('calendar.removePlanned')}
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
           </TouchableOpacity>
         ))}
 
@@ -474,6 +489,7 @@ function createStyles(colors: AppColors, shadows: AppShadows) {
     sessionTextWrap: {
       flex: 1,
     },
+    removeBtn: { padding: spacing.xs },
     sessionText: { ...typography.bodySmall, color: colors.text },
     sessionMeta: {
       ...typography.caption,
