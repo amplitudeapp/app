@@ -17,25 +17,10 @@ import {
   resolveCheckoutEmail,
   resolveOrCreateUserFromStripeEmail,
 } from '../_shared/stripeUser.ts';
-import {
-  checkoutEventStatus,
-  decideSubscriptionEvent,
-  type GuardDecision,
-  type GuardProfile,
-  invoiceSubscriptionId,
-  stripeSecretSettingKey,
-  type StripeAccount,
-  type SubscriptionEventType,
-  verifyWithEitherSecret,
-} from '../_shared/stripeAccountGuard.ts';
-
-type ProfileRow = GuardProfile & { id: string; email: string | null };
+import { stripeSecretSettingKey, type StripeAccount, verifyWithEitherSecret } from '../_shared/stripeAccountGuard.ts';
+import { routeStripeEvent, type WebhookProfile } from '../_shared/stripeWebhookRoute.ts';
 
 const PROFILE_COLUMNS = 'id, email, stripe_account, stripe_subscription_id, subscription_status';
-
-function resolveUserId(metadata?: Stripe.Metadata | null, clientReferenceId?: string | null) {
-  return metadata?.supabase_user_id ?? clientReferenceId ?? null;
-}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -44,48 +29,20 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function findProfileByCustomer(supabase: SupabaseClient, customerId: string): Promise<ProfileRow | null> {
+async function findProfileByCustomer(supabase: SupabaseClient, customerId: string): Promise<WebhookProfile | null> {
   const { data, error } = await supabase
     .from('profiles')
     .select(PROFILE_COLUMNS)
     .eq('stripe_customer_id', customerId)
     .maybeSingle();
   if (error) console.error('[stripe-webhook] profile lookup by customer failed', customerId, error.code, error.message);
-  return (data as ProfileRow | null) ?? null;
+  return (data as WebhookProfile | null) ?? null;
 }
 
-async function findProfileById(supabase: SupabaseClient, userId: string): Promise<ProfileRow | null> {
+async function findProfileById(supabase: SupabaseClient, userId: string): Promise<WebhookProfile | null> {
   const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle();
   if (error) console.error('[stripe-webhook] profile lookup failed', userId, error.code, error.message);
-  return (data as ProfileRow | null) ?? null;
-}
-
-function decide(
-  event: Stripe.Event,
-  eventAccount: StripeAccount,
-  eventSubId: string | null,
-  eventSubStatus: string | null,
-  profile: ProfileRow | null
-): GuardDecision {
-  const decision = decideSubscriptionEvent({
-    eventAccount,
-    eventType: event.type as SubscriptionEventType,
-    eventSubId,
-    eventSubStatus,
-    profile,
-  });
-  if (decision === 'ignore') {
-    console.log('[stripe-webhook] ignored', {
-      eventId: event.id,
-      type: event.type,
-      eventAccount,
-      profileAccount: profile?.stripe_account ?? null,
-      userId: profile?.id ?? null,
-      eventSubId,
-      profileSubId: profile?.stripe_subscription_id ?? null,
-    });
-  }
-  return decision;
+  return (data as WebhookProfile | null) ?? null;
 }
 
 Deno.serve(async (req) => {
@@ -137,135 +94,47 @@ Deno.serve(async (req) => {
     const stripe = clients[eventAccount];
 
     if (!stripe) {
-      const settingKey = stripeSecretSettingKey(eventAccount);
-      const { data: stripeSetting } = await supabase
-        .from('app_settings')
-        .select('value')
-        .eq('key', settingKey)
-        .maybeSingle();
-
-      const error = stripeSetting?.value
-        ? `${settingKey} cannot be decrypted. SETTINGS_ENCRYPTION_KEY on Supabase must match the key used when saving Stripe in admin. Re-save the Stripe key after aligning keys.`
-        : `Stripe not configured. Add ${settingKey} in admin Settings.`;
-
-      return json({ error }, 500);
+      return json({ error: `Stripe not configured. Add ${stripeSecretSettingKey(eventAccount)} in admin Settings.` }, 500);
     }
 
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session;
-      let userId = resolveUserId(session.metadata, session.client_reference_id);
-      const subscriptionId =
-        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
-      const customerId =
-        typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
-
-      const checkoutEmail = await resolveCheckoutEmail(stripe, session);
-
-      if (!userId) {
-        if (checkoutEmail) {
-          userId = await resolveOrCreateUserFromStripeEmail(supabase, checkoutEmail, customerId);
-        }
-      }
-
-      const profile = userId ? await findProfileById(supabase, userId) : null;
-      const decision = userId
-        ? decide(event, eventAccount, subscriptionId ?? null, checkoutEventStatus(session), profile)
-        : 'apply';
-
-      if (decision === 'ignore') {
-        // Logged by decide().
-      } else if (userId && subscriptionId) {
-        await syncSubscriptionProfile(supabase, stripe, userId, subscriptionId, customerId, {
-          notifyAdmin: true,
-          encryptionKey,
-          account: eventAccount,
-          clients,
-        });
-      } else if (
-        userId &&
-        session.mode === 'payment' &&
-        session.payment_status === 'paid'
-      ) {
-        await syncLifetimePurchaseProfile(supabase, stripe, userId, customerId, session, {
-          notifyAdmin: true,
-          encryptionKey,
-          account: eventAccount,
-        });
-      } else {
-        console.error('[stripe-webhook] checkout.session.completed could not sync profile', {
-          userId,
-          subscriptionId,
-          mode: session.mode,
-          paymentStatus: session.payment_status,
-          hasEmail: Boolean(checkoutEmail),
-          customerId,
-          sessionId: session.id,
-          eventAccount,
-        });
-      }
-    }
-
-    if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated') {
-      const subscription = event.data.object as Stripe.Subscription;
-      const customerId = typeof subscription.customer === 'string' ? subscription.customer : null;
-      let userId = resolveUserId(subscription.metadata);
-      let profile: ProfileRow | null = null;
-
-      if (!userId && customerId) {
-        profile = await findProfileByCustomer(supabase, customerId);
-        userId = profile?.id ?? null;
-      }
-
-      if (!userId && customerId) {
+    const route = await routeStripeEvent(event, eventAccount, {
+      profileById: (userId) => findProfileById(supabase, userId),
+      profileByCustomer: (customerId) => findProfileByCustomer(supabase, customerId),
+      checkoutEmail: (session) => resolveCheckoutEmail(stripe, session as Stripe.Checkout.Session),
+      customerEmail: async (customerId) => {
         try {
           const customer = await stripe.customers.retrieve(customerId);
-          if (!customer.deleted && customer.email) {
-            userId = await resolveOrCreateUserFromStripeEmail(supabase, customer.email, customerId);
-          }
+          return !customer.deleted && customer.email ? customer.email : null;
         } catch (error) {
           console.error('[stripe-webhook] customer lookup failed', error);
+          return null;
         }
-      }
+      },
+      userIdFromEmail: (email, customerId) => resolveOrCreateUserFromStripeEmail(supabase, email, customerId),
+    });
 
-      if (userId) {
-        profile ??= await findProfileById(supabase, userId);
-        if (decide(event, eventAccount, subscription.id, subscription.status, profile) !== 'ignore') {
-          const isNew = event.type === 'customer.subscription.created';
-          await syncSubscriptionProfile(supabase, stripe, userId, subscription.id, customerId, {
-            notifyAdmin: isNew,
-            encryptionKey,
-            account: eventAccount,
-            clients,
-          });
-        }
-      }
-    }
-
-    if (event.type === 'customer.subscription.deleted') {
-      const subscription = event.data.object as Stripe.Subscription;
-      const customerId = typeof subscription.customer === 'string' ? subscription.customer : null;
-      const userId = subscription.metadata?.supabase_user_id ?? null;
-
-      const profile = userId
-        ? await findProfileById(supabase, userId)
-        : customerId
-          ? await findProfileByCustomer(supabase, customerId)
-          : null;
-
-      if (profile && decide(event, eventAccount, subscription.id, subscription.status, profile) !== 'ignore') {
-        await reconcileProfileSubscription(supabase, clients, profile.id, customerId, profile.email);
-      }
-    }
-
-    if (event.type === 'invoice.payment_failed') {
-      const invoice = event.data.object as Stripe.Invoice;
-      const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
-      if (customerId) {
-        const profile = await findProfileByCustomer(supabase, customerId);
-        if (profile && decide(event, eventAccount, invoiceSubscriptionId(invoice), null, profile) !== 'ignore') {
-          await reconcileProfileSubscription(supabase, clients, profile.id, customerId, profile.email);
-        }
-      }
+    if (route.kind === 'ignore') {
+      console.log('[stripe-webhook] ignored', route.log);
+    } else if (route.kind === 'sync_subscription') {
+      await syncSubscriptionProfile(supabase, stripe, route.userId, route.subscriptionId, route.customerId, {
+        notifyAdmin: route.notifyAdmin,
+        encryptionKey,
+        account: route.account,
+        clients,
+      });
+    } else if (route.kind === 'sync_lifetime') {
+      await syncLifetimePurchaseProfile(
+        supabase,
+        stripe,
+        route.userId,
+        route.customerId,
+        route.session as Stripe.Checkout.Session,
+        { notifyAdmin: true, encryptionKey, account: route.account }
+      );
+    } else if (route.kind === 'reconcile') {
+      await reconcileProfileSubscription(supabase, clients, route.userId, route.customerId, route.email);
+    } else if (route.reason) {
+      console.error('[stripe-webhook]', route.reason);
     }
 
     return json({ received: true });
