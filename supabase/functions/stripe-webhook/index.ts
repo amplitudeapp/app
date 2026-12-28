@@ -7,13 +7,11 @@ import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-
 import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 import { getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
 import {
-  flagUnprovenSubscription,
   getAllStripeClients,
   reconcileProfileSubscription,
   stripeCorsHeaders,
   syncLifetimePurchaseProfile,
   syncSubscriptionProfile,
-  unprovenSubscriptionAlerter,
 } from '../_shared/stripeSubscription.ts';
 import {
   resolveCheckoutEmail,
@@ -115,15 +113,8 @@ Deno.serve(async (req) => {
       userIdFromEmail: (email) => resolveOrCreateUserFromStripeEmail(supabase, email),
     });
 
-    const alert = unprovenSubscriptionAlerter(supabase, encryptionKey);
-
     if (route.kind === 'ignore') {
       console.log('[stripe-webhook] ignored', route.log);
-      if (route.unproven) {
-        // Paid, live and billing, but not proven to be hers: never linked, always reported.
-        const { userId, ...found } = route.unproven;
-        await flagUnprovenSubscription(supabase, userId, found, alert);
-      }
     } else if (route.kind === 'sync_subscription') {
       await syncSubscriptionProfile(supabase, stripe, route.userId, route.subscriptionId, route.customerId, {
         notifyAdmin: route.notifyAdmin,
@@ -141,7 +132,7 @@ Deno.serve(async (req) => {
         { notifyAdmin: true, encryptionKey, account: route.account }
       );
     } else if (route.kind === 'reconcile') {
-      await reconcileProfileSubscription(supabase, clients, route.userId, route.customerId, route.email, { alert });
+      await reconcileProfileSubscription(supabase, clients, route.userId, route.customerId, route.email);
     } else if (route.reason) {
       console.error('[stripe-webhook]', route.reason);
     }
