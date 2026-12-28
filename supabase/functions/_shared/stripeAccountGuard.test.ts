@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import {
+  decideSubscriptionEvent,
+  invoiceSubscriptionId,
+  type GuardProfile,
+  type StripeAccount,
+  type SubscriptionEventType,
+} from './stripeAccountGuard';
+
+const frProfile = (overrides: Partial<GuardProfile> = {}): GuardProfile => ({
+  stripe_account: 'fr',
+  stripe_subscription_id: 'sub_fr',
+  subscription_status: 'active',
+  ...overrides,
+});
+
+const aeProfile = (overrides: Partial<GuardProfile> = {}): GuardProfile => ({
+  stripe_account: 'ae',
+  stripe_subscription_id: 'sub_ae',
+  subscription_status: 'active',
+  ...overrides,
+});
+
+describe("today's single-account FR behaviour (transition)", () => {
+  it.each([
+    ['checkout.session.completed', 'sub_fr', 'active'],
+    ['customer.subscription.created', 'sub_fr', 'active'],
+    ['customer.subscription.updated', 'sub_fr', 'active'],
+    ['customer.subscription.updated', 'sub_fr', 'past_due'],
+    ['customer.subscription.updated', 'sub_fr', 'canceled'],
+    ['customer.subscription.deleted', 'sub_fr', 'canceled'],
+    ['invoice.payment_failed', 'sub_fr', null],
+    ['invoice.payment_failed', null, null],
+  ] as const)('FR %s on %s (%s) for an FR member is applied', (eventType, eventSubId, eventSubStatus) => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType,
+        eventSubId,
+        eventSubStatus,
+        profile: frProfile(),
+      })
+    ).toBe('apply');
+  });
+
+  it('a new FR subscription for a member without subscription is applied', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.created',
+        eventSubId: 'sub_new',
+        eventSubStatus: 'active',
+        profile: frProfile({ stripe_subscription_id: null, subscription_status: 'none' }),
+      })
+    ).toBe('apply');
+  });
+
+  it('an FR deletion for a lifetime member (no subscription id) still reconciles', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.deleted',
+        eventSubId: 'sub_old',
+        eventSubStatus: 'canceled',
+        profile: frProfile({ stripe_subscription_id: null }),
+      })
+    ).toBe('apply');
+  });
+
+  it('a profile that is not found yet is treated as FR', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'checkout.session.completed',
+        eventSubId: 'sub_new',
+        eventSubStatus: 'active',
+        profile: null,
+      })
+    ).toBe('apply');
+  });
+});
+
+describe('regressions from the cutover audit', () => {
+  it('R1: FR subscription.deleted on a member moved to AE is ignored', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.deleted',
+        eventSubId: 'sub_fr',
+        eventSubStatus: 'canceled',
+        profile: aeProfile(),
+      })
+    ).toBe('ignore');
+  });
+
+  it('R2: FR updated with cancel_at_period_end on a member moved to AE is ignored', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.updated',
+        eventSubId: 'sub_fr',
+        eventSubStatus: 'active',
+        profile: aeProfile(),
+      })
+    ).toBe('ignore');
+  });
+
+  it('R5: FR invoice.payment_failed on a member moved to AE is ignored', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'invoice.payment_failed',
+        eventSubId: 'sub_fr',
+        eventSubStatus: null,
+        profile: aeProfile(),
+      })
+    ).toBe('ignore');
+  });
+});
+
+describe('AE events on an FR member', () => {
+  it.each(['active', 'trialing'])('AE created (%s) switches the member to AE', (status) => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'customer.subscription.created',
+        eventSubId: 'sub_ae',
+        eventSubStatus: status,
+        profile: frProfile(),
+      })
+    ).toBe('apply_and_switch_to_ae');
+  });
+
+  it('AE created (incomplete) is ignored', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'customer.subscription.created',
+        eventSubId: 'sub_ae',
+        eventSubStatus: 'incomplete',
+        profile: frProfile(),
+      })
+    ).toBe('ignore');
+  });
+
+  it('AE checkout completed for a brand-new member switches to AE', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'checkout.session.completed',
+        eventSubId: 'sub_ae',
+        eventSubStatus: 'active',
+        profile: frProfile({ stripe_subscription_id: null, subscription_status: 'none' }),
+      })
+    ).toBe('apply_and_switch_to_ae');
+  });
+
+  it.each(['customer.subscription.deleted', 'invoice.payment_failed'] as const)(
+    'AE %s on an FR member is ignored',
+    (eventType) => {
+      expect(
+        decideSubscriptionEvent({
+          eventAccount: 'ae',
+          eventType,
+          eventSubId: 'sub_ae',
+          eventSubStatus: 'active',
+          profile: frProfile(),
+        })
+      ).toBe('ignore');
+    }
+  );
+});
+
+describe('same account, other subscription', () => {
+  it.each(['customer.subscription.deleted', 'invoice.payment_failed'] as const)(
+    '%s on a subscription the member no longer uses is ignored',
+    (eventType) => {
+      expect(
+        decideSubscriptionEvent({
+          eventAccount: 'ae',
+          eventType,
+          eventSubId: 'sub_other',
+          eventSubStatus: 'canceled',
+          profile: aeProfile(),
+        })
+      ).toBe('ignore');
+    }
+  );
+
+  it('an inactive update on another subscription does not override an active one', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.updated',
+        eventSubId: 'sub_other',
+        eventSubStatus: 'incomplete_expired',
+        profile: frProfile(),
+      })
+    ).toBe('ignore');
+  });
+
+  it('an active update on another subscription is applied', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'fr',
+        eventType: 'customer.subscription.updated',
+        eventSubId: 'sub_other',
+        eventSubStatus: 'active',
+        profile: frProfile(),
+      })
+    ).toBe('apply');
+  });
+
+  it('AE events on an AE member are applied without switching again', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'customer.subscription.deleted',
+        eventSubId: 'sub_ae',
+        eventSubStatus: 'canceled',
+        profile: aeProfile(),
+      })
+    ).toBe('apply');
+  });
+});
+
+const accounts: StripeAccount[] = ['fr', 'ae'];
+const eventTypes: SubscriptionEventType[] = [
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.payment_failed',
+];
+const eventStatuses = [
+  'active',
+  'trialing',
+  'past_due',
+  'unpaid',
+  'canceled',
+  'incomplete',
+  'incomplete_expired',
+  'paused',
+  null,
+];
+const eventSubIds = ['sub_profile', 'sub_other', null];
+const profileSubIds = ['sub_profile', null];
+const profileStatuses = ['active', 'trial', 'expired', 'none', null];
+
+const combinations = accounts.flatMap((eventAccount) =>
+  accounts.flatMap((profileAccount) =>
+    eventTypes.flatMap((eventType) =>
+      eventStatuses.flatMap((eventSubStatus) =>
+        eventSubIds.flatMap((eventSubId) =>
+          profileSubIds.flatMap((profileSubId) =>
+            profileStatuses.map((profileStatus) => ({
+              eventAccount,
+              eventType,
+              eventSubId,
+              eventSubStatus,
+              profile: {
+                stripe_account: profileAccount,
+                stripe_subscription_id: profileSubId,
+                subscription_status: profileStatus,
+              },
+            }))
+          )
+        )
+      )
+    )
+  )
+);
+
+describe('properties over every combination', () => {
+  it('covers a wide space', () => {
+    expect(combinations.length).toBe(2 * 2 * 5 * 9 * 3 * 2 * 5);
+  });
+
+  it.each(combinations.filter((c) => c.eventAccount === 'fr' && c.profile.stripe_account === 'ae'))(
+    'an FR event never touches an AE member: %j',
+    (input) => {
+      expect(decideSubscriptionEvent(input)).toBe('ignore');
+    }
+  );
+
+  it.each(combinations.filter((c) => c.eventAccount === 'fr'))(
+    'an FR event never switches a member to AE: %j',
+    (input) => {
+      expect(decideSubscriptionEvent(input)).not.toBe('apply_and_switch_to_ae');
+    }
+  );
+
+  it.each(combinations.filter((c) => c.eventAccount === 'ae' && c.profile.stripe_account === 'fr'))(
+    'an AE event on an FR member either switches her or is ignored: %j',
+    (input) => {
+      const decision = decideSubscriptionEvent(input);
+      expect(decision).not.toBe('apply');
+      const activating =
+        (input.eventSubStatus === 'active' || input.eventSubStatus === 'trialing') &&
+        ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated'].includes(
+          input.eventType
+        );
+      expect(decision).toBe(activating ? 'apply_and_switch_to_ae' : 'ignore');
+    }
+  );
+
+  it.each(combinations.filter((c) => c.eventAccount === c.profile.stripe_account))(
+    'an event from the member own account never switches: %j',
+    (input) => {
+      expect(decideSubscriptionEvent(input)).not.toBe('apply_and_switch_to_ae');
+    }
+  );
+});
+
+describe('invoiceSubscriptionId', () => {
+  it('reads the classic invoice.subscription string', () => {
+    expect(invoiceSubscriptionId({ subscription: 'sub_1' })).toBe('sub_1');
+  });
+
+  it('reads an expanded invoice.subscription', () => {
+    expect(invoiceSubscriptionId({ subscription: { id: 'sub_2' } })).toBe('sub_2');
+  });
+
+  it('reads the newer parent.subscription_details shape', () => {
+    expect(
+      invoiceSubscriptionId({ parent: { subscription_details: { subscription: 'sub_3' } } })
+    ).toBe('sub_3');
+  });
+
+  it('returns null for a one-off invoice', () => {
+    expect(invoiceSubscriptionId({ subscription: null, parent: null })).toBeNull();
+  });
+});
