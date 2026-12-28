@@ -5,10 +5,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import { getPublishableKey, getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
 import {
-  getStripeClient,
+  getStripeClientFor,
   resolveStripeCustomerId,
   stripeCorsHeaders,
 } from '../_shared/stripeSubscription.ts';
+import { isResourceMissing, portalAccountFor } from '../_shared/stripeAccountGuard.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -67,7 +68,14 @@ Deno.serve(async (req) => {
   const userEmail = authData.user.email ?? undefined;
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-  const stripe = await getStripeClient(supabase, encryptionKey);
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('stripe_account')
+    .eq('id', userId)
+    .maybeSingle();
+  const account = portalAccountFor(profile);
+
+  const stripe = await getStripeClientFor(supabase, encryptionKey, account);
   if (!stripe) {
     return new Response(JSON.stringify({ error: 'Stripe not configured' }), {
       status: 500,
@@ -93,6 +101,13 @@ Deno.serve(async (req) => {
       headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
+    if (isResourceMissing(error)) {
+      console.warn('[create-stripe-portal] customer not found on', account, userId);
+      return new Response(JSON.stringify({ error: 'No Stripe customer found' }), {
+        status: 404,
+        headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     console.error('[create-stripe-portal]', error);
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
