@@ -50,9 +50,18 @@ export type IgnoredLog = {
   profileSubId: string | null;
 };
 
+/** A live UAE subscription matched to a member by email only: never linked, reported to support. */
+export type UnprovenSubscription = {
+  userId: string;
+  account: StripeAccount;
+  subscriptionId: string;
+  customerId: string | null;
+  storedCustomerId: string | null;
+};
+
 export type WebhookRoute =
   | { kind: 'none'; reason?: Record<string, unknown> }
-  | { kind: 'ignore'; log: IgnoredLog }
+  | { kind: 'ignore'; log: IgnoredLog; unproven?: UnprovenSubscription }
   | {
       kind: 'sync_subscription';
       userId: string;
@@ -73,10 +82,12 @@ function ignored(
   event: EventLike,
   eventAccount: StripeAccount,
   eventSubId: string | null,
-  profile: WebhookProfile | null
+  profile: WebhookProfile | null,
+  unproven?: UnprovenSubscription | null
 ): WebhookRoute {
   return {
     kind: 'ignore',
+    ...(unproven ? { unproven } : {}),
     log: {
       eventId: event.id,
       type: event.type,
@@ -111,6 +122,20 @@ function checkoutClaim(
   if (metadataUserId) return 'metadata';
   if (userId && eventAccount === 'fr') return 'metadata';
   return 'email';
+}
+
+function unprovenLive(
+  eventAccount: StripeAccount,
+  identifiedBy: GuardInput['identifiedBy'],
+  userId: string,
+  subscriptionId: string | null,
+  status: string | null,
+  customerId: string | null,
+  profile: WebhookProfile | null
+): UnprovenSubscription | null {
+  if (eventAccount !== 'ae' || identifiedBy !== 'email' || !subscriptionId) return null;
+  if (status !== 'active' && status !== 'trialing') return null;
+  return { userId, account: eventAccount, subscriptionId, customerId, storedCustomerId: profile?.stripe_customer_id ?? null };
 }
 
 function isIgnored(
@@ -157,8 +182,10 @@ export async function routeStripeEvent(
     if (userId) {
       const profile = await lookups.profileById(userId);
       const identifiedBy = provenBy(claimedBy, profile, customerId);
-      if (isIgnored(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy)) {
-        return ignored(event, eventAccount, subscriptionId, profile);
+      const status = checkoutEventStatus(session);
+      if (isIgnored(event, eventAccount, subscriptionId, status, profile, identifiedBy)) {
+        const unproven = unprovenLive(eventAccount, identifiedBy, userId, subscriptionId, status, customerId, profile);
+        return ignored(event, eventAccount, subscriptionId, profile, unproven);
       }
       if (subscriptionId) {
         return { kind: 'sync_subscription', userId, subscriptionId, customerId, account: eventAccount, notifyAdmin: true };
@@ -209,7 +236,8 @@ export async function routeStripeEvent(
     profile ??= await lookups.profileById(userId);
     identifiedBy = provenBy(identifiedBy, profile, customerId);
     if (isIgnored(event, eventAccount, subscription.id, subscription.status, profile, identifiedBy)) {
-      return ignored(event, eventAccount, subscription.id, profile);
+      const unproven = unprovenLive(eventAccount, identifiedBy, userId, subscription.id, subscription.status, customerId, profile);
+      return ignored(event, eventAccount, subscription.id, profile, unproven);
     }
     return {
       kind: 'sync_subscription',

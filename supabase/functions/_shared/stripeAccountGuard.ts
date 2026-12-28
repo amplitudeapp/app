@@ -203,6 +203,7 @@ export type ReconcileChoice =
   | { kind: 'subscription'; account: StripeAccount; subscriptionId: string; accessOnly?: true }
   | { kind: 'restore_lifetime_from_db' }
   | { kind: 'keep_admin_grant' }
+  | { kind: 'pending_support'; account: StripeAccount; subscriptionId: string }
   | { kind: 'wipe' };
 
 function byPreference(findings: AccountFindings[]): AccountFindings[] {
@@ -252,7 +253,44 @@ export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: 
 
   if (dbAccess === 'lifetime') return { kind: 'restore_lifetime_from_db' };
   if (dbAccess === 'admin_grant') return { kind: 'keep_admin_grant' };
+  const unproven = unprovenLiveSubscription(findings);
+  if (unproven) return { kind: 'pending_support', ...unproven };
   return { kind: 'wipe' };
+}
+
+/** A live subscription found by email only: it may be hers and it bills, so support must look at it. */
+export function unprovenLiveSubscription(
+  findings: AccountFindings[]
+): { account: StripeAccount; subscriptionId: string } | null {
+  const refused = byPreference(findings).find((f) => f.subscriptionLink === 'refused' && f.activeSubscriptionId);
+  return refused?.activeSubscriptionId ? { account: refused.account, subscriptionId: refused.activeSubscriptionId } : null;
+}
+
+export type PendingSubscriptionState = { pending_ae_subscription_id?: string | null };
+
+export type PendingSubscriptionPatch = {
+  pending_ae_subscription_id: string | null;
+  pending_ae_customer_id: string | null;
+};
+
+/**
+ * The unproven subscription is kept apart from the billing columns so support and the
+ * saas can find it; the admin is alerted once per subscription, not on every sync.
+ */
+export function pendingSubscriptionUpdate(
+  stored: PendingSubscriptionState | null,
+  found: { subscriptionId: string; customerId: string | null } | null
+): { patch: PendingSubscriptionPatch; alert: boolean } | null {
+  const storedId = stored?.pending_ae_subscription_id ?? null;
+  if (found) {
+    if (storedId === found.subscriptionId) return null;
+    return {
+      patch: { pending_ae_subscription_id: found.subscriptionId, pending_ae_customer_id: found.customerId },
+      alert: true,
+    };
+  }
+  if (!storedId) return null;
+  return { patch: { pending_ae_subscription_id: null, pending_ae_customer_id: null }, alert: false };
 }
 
 const MONTHS_PER_INTERVAL: Record<string, number> = {

@@ -10,6 +10,7 @@ import {
   resolveStripeCustomerId,
   stripeCorsHeaders,
   type StripeClients,
+  unprovenSubscriptionAlerter,
 } from '../_shared/stripeSubscription.ts';
 import { isPremiumProfile } from '../_shared/stripeUser.ts';
 import { configuredAccounts, isResourceMissing, syncAccountFor } from '../_shared/stripeAccountGuard.ts';
@@ -130,7 +131,8 @@ Deno.serve(async (req) => {
       clients,
       userId,
       customerId,
-      userEmail
+      userEmail,
+      { alert: unprovenSubscriptionAlerter(supabase, encryptionKey) }
     );
     return new Response(JSON.stringify(reconciled), {
       headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },

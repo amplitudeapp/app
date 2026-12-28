@@ -247,7 +247,7 @@ Deno.test('N1: an AE subscription found by email only grants nothing and never m
     ae: fakeAccount({ cus_AE: { subs: [sub('sub_ae', 'active')] } }, { [email]: ['cus_AE'] }),
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
-  assertEquals(result, { active: false, status: 'none' });
+  assertEquals(result, { active: false, status: 'pending_support' });
   const updates = profileUpdates(writes);
   assertEquals(updates.some((u) => u.subscription_status === 'active'), false);
   assertEquals(updates.some((u) => 'stripe_customer_id' in u || 'stripe_account' in u), false);
@@ -265,7 +265,7 @@ Deno.test('R1: an AE subscription found by email never takes over an FR member w
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
   assertEquals(result, { active: true, status: 'active' });
-  const updates = profileUpdates(writes);
+  const updates = profileUpdates(writes).filter((u) => !('pending_ae_subscription_id' in u));
   assertEquals(updates.length, 1);
   assertEquals(updates[0].stripe_subscription_id, 'sub_fr');
   assertEquals(updates[0].stripe_customer_id, 'cus_FR');
@@ -327,7 +327,7 @@ Deno.test('R1: an AE member is not relinked to another AE customer found by emai
     ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_ae_2', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_AE', email);
-  assertEquals(result, { active: false, status: 'none' });
+  assertEquals(result, { active: false, status: 'pending_support' });
   const updates = profileUpdates(writes);
   assertEquals(updates.some((u) => u.subscription_status === 'active'), false);
   assertEquals(updates.some((u) => u.stripe_subscription_id === 'sub_ae_2' || 'stripe_customer_id' in u), false);
@@ -421,7 +421,7 @@ Deno.test('N1: an unproven AE subscription does not hide an admin grant', async 
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
   assertEquals(result, { active: true, status: 'active', plan: 'annual' });
-  assertEquals(profileUpdates(writes).length, 0);
+  assertEquals(profileUpdates(writes).filter((u) => !('pending_ae_subscription_id' in u)).length, 0);
 });
 
 Deno.test('N1: once support adds her user id to the UAE subscription metadata, it is linked', async () => {
@@ -455,3 +455,137 @@ Deno.test('N2: a UAE lifetime session with only client_reference_id does not sto
   assertEquals(updates[0].stripe_subscription_id, 'sub_fr');
   assertEquals(updates.some((u) => 'stripe_account' in u || u.stripe_customer_id === 'cus_buyer'), false);
 });
+
+const alerts = () => {
+  const sent: Record<string, unknown>[] = [];
+  return { sent, alert: (a: Record<string, unknown>) => (sent.push(a), Promise.resolve()) };
+};
+
+const billingKeys = ['stripe_customer_id', 'stripe_subscription_id', 'stripe_account'];
+
+Deno.test('N3: a lapsed FR member who buys the UAE payment link is flagged for support, alerted, not wiped', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: 'sub_fr', subscription_status: 'expired', email },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'canceled'), customer: 'cus_FR' }] } }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email, { alert });
+  assertEquals(result, { active: false, status: 'pending_support' });
+  assertEquals(sent, [
+    { userId, account: 'ae', subscriptionId: 'sub_AE', customerId: 'cus_AE2', storedCustomerId: 'cus_FR' },
+  ]);
+  const updates = profileUpdates(writes);
+  assertEquals(updates.some((u) => u.pending_ae_subscription_id === 'sub_AE' && u.pending_ae_customer_id === 'cus_AE2'), true);
+  // Never linked, never wiped: the stored ids stay as they are.
+  for (const update of updates) for (const key of billingKeys) assertEquals(key in update, false, key);
+  assertEquals(updates.some((u) => u.subscription_status === 'active' || u.subscription_status === 'trial'), false);
+  assertEquals(writes.some((w) => w.table === 'subscriptions'), false);
+});
+
+Deno.test('N3: a lapsed AE member whose own customer still exists, re-subscribing with a new customer, is flagged', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_account: 'ae', stripe_customer_id: 'cus_AE1', stripe_subscription_id: 'sub_AE1', email },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({}, {}),
+    ae: fakeAccount(
+      {
+        cus_AE1: { subs: [{ ...sub('sub_AE1', 'canceled'), customer: 'cus_AE1' }] },
+        cus_AE2: { subs: [{ ...sub('sub_AE2', 'active'), customer: 'cus_AE2' }] },
+      },
+      { [email]: ['cus_AE1', 'cus_AE2'] }
+    ),
+  };
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_AE1', email, { alert });
+  assertEquals(result, { active: false, status: 'pending_support' });
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].subscriptionId, 'sub_AE2');
+  for (const update of profileUpdates(writes)) for (const key of billingKeys) assertEquals(key in update, false, key);
+});
+
+Deno.test('N3: the same pending subscription is not alerted twice', async () => {
+  const { client } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', email, pending_ae_subscription_id: 'sub_AE', pending_ae_customer_id: 'cus_AE2' },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: {} }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email, { alert });
+  assertEquals(result.status, 'pending_support');
+  assertEquals(sent.length, 0);
+});
+
+Deno.test('N3: an FR member still paying FR who also bought the UAE link is kept on FR and the double bill is alerted', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: 'sub_fr', email },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'active'), customer: 'cus_FR' }] } }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email, { alert });
+  assertEquals(result, { active: true, status: 'active' });
+  assertEquals(sent.length, 1);
+  const updates = profileUpdates(writes);
+  assertEquals(updates.some((u) => u.stripe_subscription_id === 'sub_fr'), true);
+  assertEquals(updates.some((u) => u.stripe_subscription_id === 'sub_AE' || 'stripe_account' in u), false);
+});
+
+Deno.test('N3: a pending subscription that stopped billing is cleared without an alert', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', email, pending_ae_subscription_id: 'sub_AE', pending_ae_customer_id: 'cus_AE2' },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: {} }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'canceled'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email, { alert });
+  assertEquals(result, { active: false, status: 'none' });
+  assertEquals(sent.length, 0);
+  assertEquals(profileUpdates(writes).some((u) => u.pending_ae_subscription_id === null), true);
+});
+
+Deno.test('transition: a stored FR customer with no live subscription still never falls back to another FR customer', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_customer_id: 'cus_FR', email } });
+  const fr = fakeAccount({ cus_FR: { subs: [sub('sub_fr', 'canceled')] }, cus_other: { subs: [sub('sub_x', 'active')] } }, {
+    [email]: ['cus_other'],
+  });
+  const { sent, alert } = alerts();
+  const result = await reconcileProfileSubscription(client, { fr }, userId, 'cus_FR', email, { alert });
+  assertEquals(result, { active: false, status: 'none' });
+  assertEquals(sent.length, 0);
+  assertEquals(profileUpdates(writes).some((u) => 'pending_ae_subscription_id' in u), false);
+});
+
+for (const stored of ['cus_FR', 'cus_AE1', null]) {
+  for (const profileAccount of ['fr', 'ae']) {
+    Deno.test(`N3 property: never a silent wipe while a live AE subscription exists for her email (${profileAccount}, ${stored})`, async () => {
+      const { client, writes } = fakeSupabase({
+        profile: { stripe_account: profileAccount, stripe_customer_id: stored, stripe_subscription_id: 'sub_old', email },
+      });
+      const clients: StripeClients = {
+        fr: fakeAccount(stored === 'cus_FR' ? { cus_FR: {} } : {}, stored === 'cus_FR' ? { [email]: ['cus_FR'] } : {}),
+        ae: fakeAccount(
+          { ...(stored === 'cus_AE1' ? { cus_AE1: {} } : {}), cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } },
+          { [email]: stored === 'cus_AE1' ? ['cus_AE1', 'cus_AE2'] : ['cus_AE2'] }
+        ),
+      };
+      const { sent, alert } = alerts();
+      const result = await reconcileProfileSubscription(client, clients, userId, stored, email, { alert });
+      const updates = profileUpdates(writes);
+      const wiped = updates.some((u) => u.stripe_subscription_id === null && u.subscription_status === 'none');
+      assertEquals(wiped, false);
+      assertEquals(result.status === 'none', false);
+      assertEquals(sent.length, 1);
+      for (const update of updates) assertEquals(update.stripe_subscription_id === 'sub_AE', false);
+    });
+  }
+}

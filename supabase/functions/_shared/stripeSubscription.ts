@@ -17,11 +17,13 @@ import {
   isSameMember,
   isResourceMissing,
   normalisedMonthlyPrice,
+  pendingSubscriptionUpdate,
   pickActiveAcrossAccounts,
   recurringLinkFor,
   STRIPE_ACCOUNTS_BY_PREFERENCE,
   type StripeAccount,
   stripeAccountPatch,
+  unprovenLiveSubscription,
   stripeSecretSettingKey,
   subscriptionLinkFor,
 } from './stripeAccountGuard.ts';
@@ -41,6 +43,78 @@ export function mapStatus(status: Stripe.Subscription.Status): string {
 }
 
 export type StripeClients = Partial<Record<StripeAccount, Stripe>>;
+
+/** A live UAE subscription that bills a member's email but is not proven to be hers. */
+export type UnprovenSubscriptionAlert = {
+  userId: string;
+  account: StripeAccount;
+  subscriptionId: string;
+  customerId: string | null;
+  storedCustomerId: string | null;
+};
+
+export type ReconcileOptions = {
+  alert?: (alert: UnprovenSubscriptionAlert) => Promise<void>;
+};
+
+/** Tells the admin by the usual subscription notification, worded as a support action. */
+export function unprovenSubscriptionAlerter(
+  supabase: SupabaseClient,
+  encryptionKey: string | null | undefined
+): (alert: UnprovenSubscriptionAlert) => Promise<void> {
+  return async (alert) => {
+    console.error('[stripe] live UAE subscription not proven to be this member, support must link or refund it', alert);
+    if (!encryptionKey) return;
+    await sendSubscriptionAdminNotification(supabase, encryptionKey, {
+      userId: alert.userId,
+      planLabel: 'ACTION SUPPORT : abonnement UAE payé mais non relié au compte',
+      amountLabel: `abonnement ${alert.subscriptionId} · client ${alert.customerId ?? '?'} · client enregistré ${
+        alert.storedCustomerId ?? 'aucun'
+      }`,
+    });
+  };
+}
+
+/**
+ * Records the unproven subscription apart from the billing columns and alerts once.
+ * The pending columns are read on their own so a missing column never hides stripe_account.
+ */
+export async function flagUnprovenSubscription(
+  supabase: SupabaseClient,
+  userId: string,
+  found: Omit<UnprovenSubscriptionAlert, 'userId'> | null,
+  alert?: ReconcileOptions['alert']
+): Promise<void> {
+  const { data: stored, error: readError } = await supabase
+    .from('profiles')
+    .select('pending_ae_subscription_id')
+    .eq('id', userId)
+    .maybeSingle();
+  if (readError) console.error('[stripe] pending subscription read failed:', readError.message);
+
+  const update = pendingSubscriptionUpdate(stored ?? null, found);
+  if (!update) return;
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      ...update.patch,
+      pending_ae_flagged_at: found ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+  if (error) console.error('[stripe] pending subscription write failed:', error.message);
+
+  if (update.alert && found) {
+    const payload = { userId, ...found };
+    try {
+      if (alert) await alert(payload);
+      else console.error('[stripe] unproven UAE subscription, no alert channel', payload);
+    } catch (alertError) {
+      console.error('[stripe] unproven subscription alert failed:', alertError, payload);
+    }
+  }
+}
 
 export type SyncOptions = {
   notifyAdmin?: boolean;
@@ -220,14 +294,19 @@ async function orNothingOnAccount<T>(lookup: Promise<T>, fallback: T): Promise<T
 async function findSubscriptionOnAccount(
   stripe: Stripe,
   customerId: string | null,
-  email?: string | null
+  email?: string | null,
+  account: StripeAccount = 'fr'
 ): Promise<{ customerId: string | null; subscription: Stripe.Subscription | null }> {
   if (customerId) {
     const subscription = await orNothingOnAccount(
       findPremiumSubscription(stripe, customerId).then((found) => ({ found })),
       null
     );
-    if (subscription) return { customerId, subscription: subscription.found };
+    // On AE a Payment Link makes a new customer each time: a lapsed stored customer must
+    // not hide a live subscription bought with her email (it is still only flagged, never linked).
+    if (subscription && (subscription.found || account !== 'ae')) {
+      return { customerId, subscription: subscription.found };
+    }
   }
   if (!email) return { customerId: null, subscription: null };
 
@@ -253,9 +332,12 @@ export async function reconcileProfileSubscription(
   clients: StripeClients,
   userId: string,
   customerId: string | null,
-  email?: string | null
+  email?: string | null,
+  options: ReconcileOptions = {}
 ): Promise<{ active: boolean; status: string; plan?: string }> {
   const findings: AccountFindings[] = [];
+  const refusedCustomers: Partial<Record<StripeAccount, string | null>> = {};
+  let searchedAe = false;
   const lifetimeSessions: Partial<Record<StripeAccount, Stripe.Checkout.Session>> = {};
   const subscriptions: Partial<Record<StripeAccount, Stripe.Subscription>> = {};
   const customers: Partial<Record<StripeAccount, string | null>> = {};
@@ -295,7 +377,13 @@ export async function reconcileProfileSubscription(
     // An email-only lifetime grants access at most: a live subscription may still be the member's own.
     if (!hasLinkedLifetime(findings)) {
       for (const finding of findings) {
-        const found = await findSubscriptionOnAccount(clients[finding.account]!, knownCustomerId, email);
+        if (finding.account === 'ae') searchedAe = true;
+        const found = await findSubscriptionOnAccount(
+          clients[finding.account]!,
+          knownCustomerId,
+          email,
+          finding.account
+        );
         customers[finding.account] = found.customerId;
         if (found.subscription) {
           subscriptions[finding.account] = found.subscription;
@@ -306,13 +394,7 @@ export async function reconcileProfileSubscription(
           );
           finding.subscriptionLink = recurringLinkFor(profileAccount, finding.account, proven);
           if (finding.subscriptionLink === 'refused') {
-            console.warn('[stripe] live UAE subscription not proven to be this member, not granted', {
-              userId,
-              account: finding.account,
-              subscriptionId: found.subscription.id,
-              customerId: customerIdOf(found.subscription.customer) ?? found.customerId,
-              storedCustomerId: profile?.stripe_customer_id ?? null,
-            });
+            refusedCustomers[finding.account] = customerIdOf(found.subscription.customer) ?? found.customerId;
           }
         }
       }
@@ -321,6 +403,22 @@ export async function reconcileProfileSubscription(
 
   const dbAccess = hasStripeAccess(findings) ? null : await dbAccessFor(supabase, userId);
   const choice = pickActiveAcrossAccounts(findings, dbAccess);
+
+  const unproven = unprovenLiveSubscription(findings);
+  if (unproven || searchedAe) {
+    await flagUnprovenSubscription(
+      supabase,
+      userId,
+      unproven
+        ? {
+            ...unproven,
+            customerId: refusedCustomers[unproven.account] ?? null,
+            storedCustomerId: profile?.stripe_customer_id ?? null,
+          }
+        : null,
+      options.alert
+    );
+  }
 
   if (choice.kind === 'lifetime') {
     const lifetimeSession = lifetimeSessions[choice.account]!;
@@ -377,6 +475,20 @@ export async function reconcileProfileSubscription(
     };
   }
 
+  if (choice.kind === 'pending_support') {
+    // No access without proof, but nothing is wiped: a subscription still bills her email.
+    await supabase
+      .from('profiles')
+      .update({
+        subscription_status: 'none',
+        subscription_expires_at: null,
+        subscription_plan: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+    return { active: false, status: 'pending_support' };
+  }
+
   await supabase
     .from('profiles')
     .update({
@@ -421,7 +533,8 @@ export async function syncSubscriptionProfile(
       clients,
       userId,
       resolvedCustomerId,
-      profile?.email
+      profile?.email,
+      { alert: unprovenSubscriptionAlerter(supabase, options?.encryptionKey) }
     );
     return;
   }

@@ -338,8 +338,12 @@ describe('N1: a refused UAE subscription never grants access', () => {
     ...f,
   });
 
-  it('a lapsed FR member with only an unproven UAE subscription gets nothing', () => {
-    expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], null)).toEqual({ kind: 'wipe' });
+  it('a lapsed FR member with only an unproven UAE subscription gets no access, only a support flag', () => {
+    expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], null)).toEqual({
+      kind: 'pending_support',
+      account: 'ae',
+      subscriptionId: 'sub_ae',
+    });
   });
 
   it('a refused UAE subscription does not hide an admin grant or a lifetime in the database', () => {
