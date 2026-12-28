@@ -99,3 +99,134 @@ function refId(ref: SubscriptionRef): string | null {
 export function invoiceSubscriptionId(invoice: InvoiceLike): string | null {
   return refId(invoice.subscription) ?? refId(invoice.parent?.subscription_details?.subscription);
 }
+
+/** AE first: during the migration overlap the UAE subscription is the one that renews. */
+export const STRIPE_ACCOUNTS_BY_PREFERENCE: StripeAccount[] = ['ae', 'fr'];
+
+export function stripeSecretSettingKey(account: StripeAccount): string {
+  return account === 'ae' ? 'stripe_secret_key_ae' : 'stripe_secret_key';
+}
+
+export function portalAccountFor(profile: { stripe_account?: string | null } | null): StripeAccount {
+  return asStripeAccount(profile?.stripe_account);
+}
+
+/** Migration is one-way: the column is only ever written to move a member to AE. */
+export function stripeAccountPatch(account: StripeAccount): { stripe_account?: 'ae' } {
+  return account === 'ae' ? { stripe_account: 'ae' } : {};
+}
+
+export type AccountFindings = {
+  account: StripeAccount;
+  hasLifetime: boolean;
+  activeSubscriptionId: string | null;
+};
+
+export type DbAccess = 'lifetime' | 'admin_grant' | null;
+
+export type ReconcileChoice =
+  | { kind: 'lifetime'; account: StripeAccount }
+  | { kind: 'subscription'; account: StripeAccount; subscriptionId: string }
+  | { kind: 'restore_lifetime_from_db' }
+  | { kind: 'keep_admin_grant' }
+  | { kind: 'wipe' };
+
+function byPreference(findings: AccountFindings[]): AccountFindings[] {
+  return [...findings].sort(
+    (a, b) =>
+      STRIPE_ACCOUNTS_BY_PREFERENCE.indexOf(a.account) - STRIPE_ACCOUNTS_BY_PREFERENCE.indexOf(b.account)
+  );
+}
+
+export function hasStripeAccess(findings: AccountFindings[]): boolean {
+  return findings.some((f) => f.hasLifetime || f.activeSubscriptionId);
+}
+
+/** Lifetime first, then a live subscription, then what the database grants; wipe last. */
+export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: DbAccess): ReconcileChoice {
+  const ordered = byPreference(findings);
+
+  const lifetime = ordered.find((f) => f.hasLifetime);
+  if (lifetime) return { kind: 'lifetime', account: lifetime.account };
+
+  const subscribed = ordered.find((f) => f.activeSubscriptionId);
+  if (subscribed?.activeSubscriptionId) {
+    return { kind: 'subscription', account: subscribed.account, subscriptionId: subscribed.activeSubscriptionId };
+  }
+
+  if (dbAccess === 'lifetime') return { kind: 'restore_lifetime_from_db' };
+  if (dbAccess === 'admin_grant') return { kind: 'keep_admin_grant' };
+  return { kind: 'wipe' };
+}
+
+const MONTHS_PER_INTERVAL: Record<string, number> = {
+  day: 12 / 365,
+  week: 12 / 52,
+  month: 1,
+  year: 12,
+};
+
+export function normalisedMonthlyPrice(
+  unitAmount: number | null | undefined,
+  interval: string | null | undefined,
+  intervalCount: number | null | undefined
+): number | null {
+  if (unitAmount == null) return null;
+  const months = (MONTHS_PER_INTERVAL[interval ?? 'month'] ?? 1) * (intervalCount || 1);
+  return Math.round(unitAmount / months) / 100;
+}
+
+/** Returns the customer id to write, or null to leave the stored one alone. */
+export function nextCustomerId(existing: string | null | undefined, incoming: string | null | undefined): string | null {
+  if (!incoming) return null;
+  if (existing && existing !== incoming) return null;
+  return incoming;
+}
+
+export function isResourceMissing(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; raw?: { code?: unknown } };
+  return e.code === 'resource_missing' || e.raw?.code === 'resource_missing';
+}
+
+export type GrantRow = {
+  status: string | null;
+  stripe_subscription_id: string | null;
+  expires_at: string | null;
+};
+
+/** Access granted by an admin in the saas (no Stripe subscription, fixed end date). */
+export function isActiveAdminGrant(row: GrantRow, now: Date = new Date()): boolean {
+  if (row.stripe_subscription_id) return false;
+  if (row.status !== 'active' && row.status !== 'grace_period') return false;
+  if (!row.expires_at) return false;
+  return new Date(row.expires_at).getTime() > now.getTime();
+}
+
+/** A completed checkout gives a live subscription; anything else is not yet active. */
+export function checkoutEventStatus(session: {
+  status?: string | null;
+  payment_status?: string | null;
+}): 'active' | 'incomplete' {
+  const paid = session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
+  return session.status === 'complete' && paid ? 'active' : 'incomplete';
+}
+
+export type SecretCandidate = { account: StripeAccount; secret: string | null | undefined };
+
+/** The secret that verifies the signature tells which Stripe account sent the event. */
+export async function verifyWithEitherSecret<E>(
+  verify: (secret: string) => Promise<E>,
+  candidates: SecretCandidate[]
+): Promise<{ event: E; account: StripeAccount }> {
+  let lastError: unknown = new Error('No webhook secret configured');
+  for (const { account, secret } of candidates) {
+    if (!secret?.trim()) continue;
+    try {
+      return { event: await verify(secret.trim()), account };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
