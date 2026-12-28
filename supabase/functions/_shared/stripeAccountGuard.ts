@@ -23,6 +23,8 @@ export type GuardInput = {
   eventSubId: string | null;
   eventSubStatus: string | null;
   profile: GuardProfile | null;
+  /** How the event found the member; an email typed at checkout proves nothing. */
+  identifiedBy?: 'metadata' | 'customer' | 'email';
 };
 
 const ACTIVATING_EVENTS: SubscriptionEventType[] = [
@@ -55,6 +57,7 @@ export function decideSubscriptionEvent(input: GuardInput): GuardDecision {
   if (input.eventAccount === 'fr' && profileAccount === 'ae') return 'ignore';
 
   if (input.eventAccount === 'ae' && profileAccount === 'fr') {
+    if (input.identifiedBy === 'email' && isActiveProfileStatus(profileStatus)) return 'ignore';
     return ACTIVATING_EVENTS.includes(input.eventType) && isActiveStripeStatus(input.eventSubStatus)
       ? 'apply_and_switch_to_ae'
       : 'ignore';

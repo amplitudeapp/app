@@ -331,3 +331,49 @@ describe('invoiceSubscriptionId', () => {
     expect(invoiceSubscriptionId({ subscription: null, parent: null })).toBeNull();
   });
 });
+
+describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member', () => {
+  const aeCreated = (identifiedBy: 'metadata' | 'customer' | 'email', status: string | null) =>
+    decideSubscriptionEvent({
+      eventAccount: 'ae',
+      eventType: 'customer.subscription.created',
+      eventSubId: 'sub_ae',
+      eventSubStatus: 'active',
+      identifiedBy,
+      profile: frProfile({ subscription_status: status }),
+    });
+
+  it('an active FR member matched by email only stays on FR', () => {
+    expect(aeCreated('email', 'active')).toBe('ignore');
+  });
+
+  it('a migrated member identified by metadata still switches', () => {
+    expect(aeCreated('metadata', 'active')).toBe('apply_and_switch_to_ae');
+  });
+
+  it('a migrated member identified by the copied customer still switches', () => {
+    expect(aeCreated('customer', 'active')).toBe('apply_and_switch_to_ae');
+  });
+
+  it.each(['expired', 'none', null])('a lapsed FR member (%s) who buys on AE by email switches', (status) => {
+    expect(aeCreated('email', status)).toBe('apply_and_switch_to_ae');
+  });
+
+  it.each(
+    combinations.filter(
+      (c) =>
+        c.eventAccount === 'ae' &&
+        c.profile.stripe_account === 'fr' &&
+        (c.profile.subscription_status === 'active' || c.profile.subscription_status === 'trial')
+    )
+  )('property: an email-only match never switches an active FR member: %j', (input) => {
+    expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe('ignore');
+  });
+
+  it.each(combinations.filter((c) => c.eventAccount === 'fr' || c.profile.stripe_account === 'ae'))(
+    'property: the email rule changes nothing outside an AE event on an FR member: %j',
+    (input) => {
+      expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe(decideSubscriptionEvent(input));
+    }
+  );
+});
