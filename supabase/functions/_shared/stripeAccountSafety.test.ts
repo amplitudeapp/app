@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canReconcileWith,
+  configuredAccounts,
   subscriptionLinkFor,
   syncAccountFor,
   type StripeAccount,
@@ -60,5 +61,17 @@ describe('subscriptionLinkFor (F3: one-way move stays consistent)', () => {
   )('profile %s with a subscription on %s', (profileAccount, subscriptionAccount) => {
     const expected = profileAccount === 'ae' && subscriptionAccount === 'fr' ? 'access_only' : 'link';
     expect(subscriptionLinkFor(profileAccount, subscriptionAccount)).toBe(expected);
+  });
+});
+
+describe('configuredAccounts', () => {
+  it.each([
+    [{}, []],
+    [{ fr: 1 }, ['fr']],
+    [{ ae: 1 }, ['ae']],
+    [{ fr: 1, ae: 1 }, ['ae', 'fr']],
+    [{ fr: undefined, ae: 1 }, ['ae']],
+  ])('%j gives %j', (clients, expected) => {
+    expect(configuredAccounts(clients)).toEqual(expected);
   });
 });

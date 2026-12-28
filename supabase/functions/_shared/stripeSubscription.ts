@@ -9,6 +9,7 @@ import {
 import { normalizeEmail, resolveCheckoutEmail } from './stripeUser.ts';
 import {
   type AccountFindings,
+  canReconcileWith,
   type DbAccess,
   hasStripeAccess,
   isActiveAdminGrant,
@@ -19,6 +20,7 @@ import {
   type StripeAccount,
   stripeAccountPatch,
   stripeSecretSettingKey,
+  subscriptionLinkFor,
 } from './stripeAccountGuard.ts';
 
 export { decryptSetting };
@@ -44,13 +46,17 @@ export type SyncOptions = {
   account?: StripeAccount;
   /** Every configured client, so a fallback reconcile sees both accounts. */
   clients?: StripeClients;
+  /** Grant the access only: keep the member's own subscription, customer and account. */
+  accessOnly?: boolean;
 };
 
-export async function getStripeClientFor(
+type LoadedClient = { status: 'missing' } | { status: 'unusable' } | { status: 'ok'; client: Stripe };
+
+async function loadStripeClient(
   supabase: SupabaseClient,
   encryptionKey: string,
   account: StripeAccount
-): Promise<Stripe | null> {
+): Promise<LoadedClient> {
   const settingKey = stripeSecretSettingKey(account);
   const { data: setting } = await supabase
     .from('app_settings')
@@ -58,18 +64,27 @@ export async function getStripeClientFor(
     .eq('key', settingKey)
     .maybeSingle();
 
-  if (!setting?.value) return null;
+  if (!setting?.value) return { status: 'missing' };
 
   const normalizedKey = encryptionKey.trim();
-  if (!normalizedKey) return null;
+  if (!normalizedKey) return { status: 'unusable' };
 
   try {
     const stripeSecret = await decryptSetting(setting.value, normalizedKey);
-    return new Stripe(stripeSecret, { apiVersion: '2025-02-24.acacia' });
+    return { status: 'ok', client: new Stripe(stripeSecret, { apiVersion: '2025-02-24.acacia' }) };
   } catch (error) {
     console.error(`[stripe] Failed to decrypt ${settingKey}:`, error);
-    return null;
+    return { status: 'unusable' };
   }
+}
+
+export async function getStripeClientFor(
+  supabase: SupabaseClient,
+  encryptionKey: string,
+  account: StripeAccount
+): Promise<Stripe | null> {
+  const loaded = await loadStripeClient(supabase, encryptionKey, account);
+  return loaded.status === 'ok' ? loaded.client : null;
 }
 
 /** FR client, unchanged for callers that only know one account. */
@@ -77,15 +92,23 @@ export function getStripeClient(supabase: SupabaseClient, encryptionKey: string)
   return getStripeClientFor(supabase, encryptionKey, 'fr');
 }
 
-/** Only the configured accounts: without the AE key this is just FR. */
+/**
+ * Only the configured accounts: without the AE key this is just FR. A stored key
+ * that cannot be decrypted throws, so a config error never reads as "nothing there".
+ */
 export async function getAllStripeClients(
   supabase: SupabaseClient,
   encryptionKey: string
 ): Promise<StripeClients> {
   const clients: StripeClients = {};
   for (const account of STRIPE_ACCOUNTS_BY_PREFERENCE) {
-    const client = await getStripeClientFor(supabase, encryptionKey, account);
-    if (client) clients[account] = client;
+    const loaded = await loadStripeClient(supabase, encryptionKey, account);
+    if (loaded.status === 'unusable') {
+      throw new Error(
+        `${stripeSecretSettingKey(account)} cannot be decrypted. SETTINGS_ENCRYPTION_KEY on Supabase must match the key used when saving Stripe in admin. Re-save the Stripe key after aligning keys.`
+      );
+    }
+    if (loaded.status === 'ok') clients[account] = loaded.client;
   }
   return clients;
 }
@@ -188,6 +211,32 @@ async function orNothingOnAccount<T>(lookup: Promise<T>, fallback: T): Promise<T
 }
 
 /**
+ * Customer ids differ across accounts unless the member was copied with the Stripe
+ * data migration, so a stored id unknown here falls back to the email on this account.
+ */
+async function findSubscriptionOnAccount(
+  stripe: Stripe,
+  customerId: string | null,
+  email?: string | null
+): Promise<{ customerId: string | null; subscription: Stripe.Subscription | null }> {
+  if (customerId) {
+    const subscription = await orNothingOnAccount(
+      findPremiumSubscription(stripe, customerId).then((found) => ({ found })),
+      null
+    );
+    if (subscription) return { customerId, subscription: subscription.found };
+  }
+  if (!email) return { customerId: null, subscription: null };
+
+  const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
+  for (const customer of customers.data) {
+    const subscription = await orNothingOnAccount(findPremiumSubscription(stripe, customer.id), null);
+    if (subscription) return { customerId: customer.id, subscription };
+  }
+  return { customerId: customers.data[0]?.id ?? null, subscription: null };
+}
+
+/**
  * Recalcule le statut premium sur tous les comptes Stripe configurés : à vie
  * prioritaire, puis abonnement récurrent actif (UAE d'abord), puis accès en base.
  */
@@ -204,10 +253,21 @@ export async function reconcileProfileSubscription(
   const customers: Partial<Record<StripeAccount, string | null>> = {};
   const accounts = STRIPE_ACCOUNTS_BY_PREFERENCE.filter((account) => clients[account]);
 
-  if (customerId || email) {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('stripe_account, stripe_customer_id')
+    .eq('id', userId)
+    .maybeSingle();
+  const profileAccount = profile?.stripe_account ?? null;
+  if (!canReconcileWith(profileAccount, accounts)) {
+    throw new Error(`[stripe] cannot reconcile ${userId}: the AE Stripe client is not available`);
+  }
+  const knownCustomerId = customerId ?? profile?.stripe_customer_id ?? null;
+
+  if (knownCustomerId || email) {
     for (const account of accounts) {
       const session = await orNothingOnAccount(
-        findLifetimeCheckoutSession(clients[account]!, customerId, email),
+        findLifetimeCheckoutSession(clients[account]!, knownCustomerId, email),
         null
       );
       if (session) lifetimeSessions[account] = session;
@@ -216,15 +276,11 @@ export async function reconcileProfileSubscription(
 
     if (!hasStripeAccess(findings)) {
       for (const finding of findings) {
-        const stripe = clients[finding.account]!;
-        const resolvedCustomerId =
-          customerId ?? (email ? await resolveStripeCustomerId(stripe, supabase, userId, email) : null);
-        customers[finding.account] = resolvedCustomerId;
-        if (!resolvedCustomerId) continue;
-        const subscription = await orNothingOnAccount(findPremiumSubscription(stripe, resolvedCustomerId), null);
-        if (subscription) {
-          subscriptions[finding.account] = subscription;
-          finding.activeSubscriptionId = subscription.id;
+        const found = await findSubscriptionOnAccount(clients[finding.account]!, knownCustomerId, email);
+        customers[finding.account] = found.customerId;
+        if (found.subscription) {
+          subscriptions[finding.account] = found.subscription;
+          finding.activeSubscriptionId = found.subscription.id;
         }
       }
     }
@@ -259,7 +315,11 @@ export async function reconcileProfileSubscription(
       userId,
       subscription.id,
       customers[choice.account] ?? null,
-      { account: choice.account, clients }
+      {
+        account: choice.account,
+        clients,
+        accessOnly: subscriptionLinkFor(profileAccount, choice.account) === 'access_only',
+      }
     );
     const status = subscription.status === 'trialing' ? 'trial' : 'active';
     return { active: true, status };
@@ -356,18 +416,19 @@ export async function syncSubscriptionProfile(
   );
 
   const payload: Record<string, unknown> = {
-    stripe_subscription_id: subscription.id,
     subscription_status: mappedStatus,
     subscription_expires_at: expiresAt,
     subscription_plan: dbProduct?.billing_type ?? (interval === 'year' ? 'annual' : 'monthly'),
-    ...stripeAccountPatch(account),
     updated_at: new Date().toISOString(),
   };
 
-  if (customerId) {
-    payload.stripe_customer_id = customerId;
-  } else if (typeof subscription.customer === 'string') {
-    payload.stripe_customer_id = subscription.customer;
+  if (!options?.accessOnly) {
+    Object.assign(payload, { stripe_subscription_id: subscription.id, ...stripeAccountPatch(account) });
+    if (customerId) {
+      payload.stripe_customer_id = customerId;
+    } else if (typeof subscription.customer === 'string') {
+      payload.stripe_customer_id = subscription.customer;
+    }
   }
 
   const { error: profileError } = await supabase.from('profiles').update(payload).eq('id', userId);
@@ -572,11 +633,10 @@ export async function findLifetimeCheckoutSession(
   const candidates: Stripe.Checkout.Session[] = [];
 
   for (const id of customerIds) {
-    const sessions = await stripe.checkout.sessions.list({
-      customer: id,
-      limit: 100,
-      status: 'complete',
-    });
+    const sessions = await orNothingOnAccount(
+      stripe.checkout.sessions.list({ customer: id, limit: 100, status: 'complete' }),
+      { data: [] as Stripe.Checkout.Session[] }
+    );
     candidates.push(...sessions.data);
   }
 

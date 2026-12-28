@@ -111,6 +111,10 @@ export function portalAccountFor(profile: { stripe_account?: string | null } | n
   return asStripeAccount(profile?.stripe_account);
 }
 
+export function configuredAccounts(clients: Partial<Record<StripeAccount, unknown>>): StripeAccount[] {
+  return STRIPE_ACCOUNTS_BY_PREFERENCE.filter((account) => clients[account]);
+}
+
 /** Without the client of the account that bills the member, "nothing found" is not proof of nothing. */
 export function canReconcileWith(profileAccount: unknown, configured: StripeAccount[]): boolean {
   return asStripeAccount(profileAccount) !== 'ae' || configured.includes('ae');
