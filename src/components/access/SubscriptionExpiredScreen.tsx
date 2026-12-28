@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../context/LocaleContext';
 import { api } from '../../services/api/client';
+import { accessMessageKey } from '../../lib/accessStatusMessage';
 import { spacing, radius, typography } from '../../theme';
 import { BRAND_ACCENT, BRAND_ON_ACCENT } from '../../theme/brand';
 
@@ -16,12 +17,26 @@ export function SubscriptionExpiredScreen() {
   const { t } = useTranslation();
   const { logout, refreshUser } = useAuth();
   const [checking, setChecking] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  const check = useCallback(async () => {
+    const result = await api.auth.syncStripeSubscription();
+    setStatus(result.status);
+    await refreshUser();
+  }, [refreshUser]);
+
+  // A member who just paid with her email must learn at once that support has to link it.
+  const checkedOnMount = useRef(false);
+  useEffect(() => {
+    if (checkedOnMount.current) return;
+    checkedOnMount.current = true;
+    check().catch(() => {});
+  }, [check]);
 
   const handleRetry = async () => {
     setChecking(true);
     try {
-      await api.auth.syncStripeSubscription();
-      await refreshUser();
+      await check();
     } finally {
       setChecking(false);
     }
@@ -34,7 +49,7 @@ export function SubscriptionExpiredScreen() {
       </View>
 
       <Text style={styles.title}>{t('access.expiredTitle')}</Text>
-      <Text style={styles.subtitle}>{t('access.expiredBody')}</Text>
+      <Text style={styles.subtitle}>{t(accessMessageKey(status))}</Text>
 
       <Button
         title={t('access.retryCta')}
