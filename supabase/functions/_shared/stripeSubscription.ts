@@ -766,6 +766,11 @@ export async function activateCheckoutSession(
     return { active: false, status: 'none', error: 'Session does not belong to user' };
   }
 
+  // On AE only our own metadata proves the member: anything else is left to reconcile and rule 2.
+  if (options?.account === 'ae' && session.metadata?.supabase_user_id !== userId) {
+    return { active: false, status: 'none' };
+  }
+
   if (!sessionUserId) {
     const checkoutEmail = await resolveCheckoutEmail(stripe, session);
     const normalizedAuth = authEmail ? normalizeEmail(authEmail) : null;

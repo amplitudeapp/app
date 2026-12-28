@@ -4,6 +4,7 @@ import { deepStrictEqual as assertEquals } from 'node:assert/strict';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import type Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 import {
+  activateCheckoutSession,
   getAllStripeClients,
   reconcileProfileSubscription,
   syncSubscriptionProfile,
@@ -102,7 +103,7 @@ type Customer = { subs?: Record<string, unknown>[]; sessions?: Record<string, un
 function fakeAccount(
   customers: Record<string, Customer>,
   byEmail: Record<string, string[]> = {},
-  opts: { searchLags?: boolean } = {}
+  opts: { searchLags?: boolean; sessions?: Record<string, unknown>[] } = {}
 ) {
   const known = (id: string) => customers[id];
   const allSubs = Object.values(customers).flatMap((c) => c.subs ?? []);
@@ -123,6 +124,10 @@ function fakeAccount(
     },
     checkout: {
       sessions: {
+        retrieve: (id: string) => {
+          const found = (opts.sessions ?? []).find((s) => s.id === id);
+          return found ? Promise.resolve(found) : missing();
+        },
         list: ({ customer }: { customer: string }) =>
           known(customer) ? Promise.resolve({ data: known(customer).sessions ?? [] }) : missing(),
         listLineItems: () => Promise.resolve({ data: [] }),
@@ -616,3 +621,55 @@ Deno.test('transition: an FR-only reconcile never calls Stripe search', async ()
   assertEquals((fr as unknown as { searches: string[] }).searches, []);
 });
 
+const uaeSession = (metadata: Record<string, string>) => ({
+  id: 'cs_ae',
+  mode: 'subscription',
+  status: 'complete',
+  payment_status: 'paid',
+  customer: 'cus_AE3',
+  subscription: 'sub_AE2',
+  customer_details: { email: marie },
+  metadata,
+  client_reference_id: null,
+});
+
+Deno.test('F3: a UAE checkout session matched only by email is not synced directly', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_account: 'ae', stripe_customer_id: 'cus_AE1', stripe_subscription_id: 'sub_AE1', email: marie },
+  });
+  const ae = fakeAccount(
+    {
+      cus_AE1: { subs: [{ ...sub('sub_AE1', 'active'), customer: 'cus_AE1' }] },
+      cus_AE3: { subs: [{ ...sub('sub_AE2', 'active'), customer: 'cus_AE3' }] },
+    },
+    {},
+    { sessions: [uaeSession({})] }
+  );
+  const result = await activateCheckoutSession(client, ae, userId, marie, 'cs_ae', { account: 'ae', clients: { ae } });
+  assertEquals(result.active, false);
+  assertEquals(writes.length, 0);
+});
+
+Deno.test('F3: a UAE checkout session carrying her user id in metadata is still synced', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_account: 'ae', email: marie } });
+  const ae = fakeAccount(
+    { cus_AE3: { subs: [{ ...sub('sub_AE2', 'active'), customer: 'cus_AE3' }] } },
+    {},
+    { sessions: [uaeSession({ supabase_user_id: userId })] }
+  );
+  const result = await activateCheckoutSession(client, ae, userId, marie, 'cs_ae', { account: 'ae', clients: { ae } });
+  assertEquals(result.active, true);
+  assertEquals(profileUpdates(writes)[0].stripe_subscription_id, 'sub_AE2');
+});
+
+Deno.test('transition: an FR checkout session matched by email is still synced directly', async () => {
+  const { client, writes } = fakeSupabase({ profile: { email: marie } });
+  const fr = fakeAccount(
+    { cus_AE3: { subs: [{ ...sub('sub_AE2', 'active'), customer: 'cus_AE3' }] } },
+    {},
+    { sessions: [uaeSession({})] }
+  );
+  const result = await activateCheckoutSession(client, fr, userId, marie, 'cs_ae', { clients: { fr } });
+  assertEquals(result.active, true);
+  assertEquals(profileUpdates(writes)[0].stripe_subscription_id, 'sub_AE2');
+});
