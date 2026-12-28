@@ -18,6 +18,7 @@ import {
   isResourceMissing,
   normalisedMonthlyPrice,
   pickActiveAcrossAccounts,
+  recurringLinkFor,
   STRIPE_ACCOUNTS_BY_PREFERENCE,
   type StripeAccount,
   stripeAccountPatch,
@@ -306,7 +307,16 @@ export async function reconcileProfileSubscription(
             customerIdOf(found.subscription.customer) ?? found.customerId,
             found.subscription.metadata?.supabase_user_id
           );
-          finding.subscriptionLink = subscriptionLinkFor(profileAccount, finding.account, proven);
+          finding.subscriptionLink = recurringLinkFor(profileAccount, finding.account, proven);
+          if (finding.subscriptionLink === 'refused') {
+            console.warn('[stripe] live UAE subscription not proven to be this member, not granted', {
+              userId,
+              account: finding.account,
+              subscriptionId: found.subscription.id,
+              customerId: customerIdOf(found.subscription.customer) ?? found.customerId,
+              storedCustomerId: profile?.stripe_customer_id ?? null,
+            });
+          }
         }
       }
     }

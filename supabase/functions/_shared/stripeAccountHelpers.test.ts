@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import {
   checkoutEventStatus,
+  hasStripeAccess,
   isActiveAdminGrant,
   isResourceMissing,
   nextCustomerId,
@@ -301,7 +302,7 @@ describe('R1: access-only findings never beat a linked one', () => {
     ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
   });
 
-  it('an AE sub matched by email only grants access without linking', () => {
+  it('an access-only finding grants access without linking', () => {
     expect(pickActiveAcrossAccounts([nothing('fr'), aeByEmail({ activeSubscriptionId: 'sub_ae' })], null)).toEqual({
       kind: 'subscription',
       account: 'ae',
@@ -326,5 +327,47 @@ describe('R1: access-only findings never beat a linked one', () => {
     const choice = pickActiveAcrossAccounts(findings, null);
     expect(choice.kind === 'subscription' || choice.kind === 'lifetime').toBe(true);
     expect((choice as { accessOnly?: boolean }).accessOnly).toBeUndefined();
+  });
+});
+
+describe('N1: a refused UAE subscription never grants access', () => {
+  const refusedAe = (f: Partial<AccountFindings> = {}): AccountFindings => ({
+    ...nothing('ae'),
+    activeSubscriptionId: 'sub_ae',
+    subscriptionLink: 'refused',
+    ...f,
+  });
+
+  it('a lapsed FR member with only an unproven UAE subscription gets nothing', () => {
+    expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], null)).toEqual({ kind: 'wipe' });
+  });
+
+  it('a refused UAE subscription does not hide an admin grant or a lifetime in the database', () => {
+    expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], 'admin_grant')).toEqual({ kind: 'keep_admin_grant' });
+    expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], 'lifetime')).toEqual({ kind: 'restore_lifetime_from_db' });
+    expect(hasStripeAccess([nothing('fr'), refusedAe()])).toBe(false);
+  });
+
+  it('a live FR subscription still wins', () => {
+    expect(
+      pickActiveAcrossAccounts([{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, refusedAe()], null)
+    ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
+  });
+
+  const links = [undefined, 'link', 'access_only', 'refused'] as const;
+  const cases = links.flatMap((fr) =>
+    links.flatMap((ae) =>
+      [true, false].map((aeLifetime) => [
+        { ...nothing('fr'), activeSubscriptionId: 'sub_fr', subscriptionLink: fr },
+        { ...nothing('ae'), activeSubscriptionId: 'sub_ae', subscriptionLink: ae, hasLifetime: aeLifetime, lifetimeLink: 'access_only' as const },
+      ])
+    )
+  );
+
+  it.each(cases)('property: never picks a refused subscription (%j)', (...findings) => {
+    const choice = pickActiveAcrossAccounts(findings as AccountFindings[], null);
+    if (choice.kind !== 'subscription') return;
+    const picked = (findings as AccountFindings[]).find((f) => f.account === choice.account)!;
+    expect(picked.subscriptionLink).not.toBe('refused');
   });
 });

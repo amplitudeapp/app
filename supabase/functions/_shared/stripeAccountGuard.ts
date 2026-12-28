@@ -141,7 +141,7 @@ export function syncAccountFor(profileAccount: unknown, configured: StripeAccoun
   return configured.includes(own) ? own : null;
 }
 
-export type StripeLink = 'link' | 'access_only';
+export type StripeLink = 'link' | 'access_only' | 'refused';
 
 export type SameMemberInput = {
   userId: string;
@@ -168,6 +168,19 @@ export function subscriptionLinkFor(
   if (asStripeAccount(profileAccount) === 'ae' && subscriptionAccount === 'fr') return 'access_only';
   if (subscriptionAccount === 'ae' && !provenSameMember) return 'access_only';
   return 'link';
+}
+
+/**
+ * A live UAE subscription without proof is refused, not access-only: access with no
+ * stored trace of the subscription leaves a bill that neither the portal nor a revoke can stop.
+ */
+export function recurringLinkFor(
+  profileAccount: unknown,
+  subscriptionAccount: StripeAccount,
+  provenSameMember: boolean
+): StripeLink {
+  if (subscriptionAccount === 'ae' && !provenSameMember) return 'refused';
+  return subscriptionLinkFor(profileAccount, subscriptionAccount, provenSameMember);
 }
 
 /** Migration is one-way: the column is only ever written to move a member to AE. */
@@ -199,8 +212,12 @@ function byPreference(findings: AccountFindings[]): AccountFindings[] {
   );
 }
 
+function grantingSubscriptionId(finding: AccountFindings): string | null {
+  return finding.subscriptionLink === 'refused' ? null : finding.activeSubscriptionId;
+}
+
 export function hasStripeAccess(findings: AccountFindings[]): boolean {
-  return findings.some((f) => f.hasLifetime || f.activeSubscriptionId);
+  return findings.some((f) => f.hasLifetime || grantingSubscriptionId(f));
 }
 
 export function hasLinkedLifetime(findings: AccountFindings[]): boolean {
@@ -209,7 +226,7 @@ export function hasLinkedLifetime(findings: AccountFindings[]): boolean {
 
 /**
  * Linked findings first (lifetime, then a live subscription), then access-only ones,
- * then what the database grants; wipe last.
+ * then what the database grants; wipe last. A refused subscription grants nothing.
  */
 export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: DbAccess): ReconcileChoice {
   const ordered = byPreference(findings);
@@ -220,13 +237,14 @@ export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: 
     if (lifetime) return { kind: 'lifetime', account: lifetime.account, ...extra };
 
     const subscribed = ordered.find(
-      (f) => f.activeSubscriptionId && (f.subscriptionLink !== 'access_only') === linked
+      (f) => grantingSubscriptionId(f) && (f.subscriptionLink !== 'access_only') === linked
     );
-    if (subscribed?.activeSubscriptionId) {
+    const subscriptionId = subscribed && grantingSubscriptionId(subscribed);
+    if (subscribed && subscriptionId) {
       return {
         kind: 'subscription',
         account: subscribed.account,
-        subscriptionId: subscribed.activeSubscriptionId,
+        subscriptionId,
         ...extra,
       };
     }

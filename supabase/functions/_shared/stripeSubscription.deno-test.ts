@@ -238,7 +238,7 @@ Deno.test('F1: an AE customer id unknown on FR still finds the live FR subscript
   assertEquals(profileUpdates(writes).some((u) => u.subscription_status === 'none'), false);
 });
 
-Deno.test('R1: an AE subscription found by email only grants access without moving the FR member', async () => {
+Deno.test('N1: an AE subscription found by email only grants nothing and never moves the FR member', async () => {
   const { client, writes } = fakeSupabase({
     profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: 'sub_fr', email },
   });
@@ -247,12 +247,11 @@ Deno.test('R1: an AE subscription found by email only grants access without movi
     ae: fakeAccount({ cus_AE: { subs: [sub('sub_ae', 'active')] } }, { [email]: ['cus_AE'] }),
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
-  assertEquals(result, { active: true, status: 'active' });
-  const [update] = profileUpdates(writes);
-  assertEquals(update.subscription_status, 'active');
-  assertEquals('stripe_subscription_id' in update, false);
-  assertEquals('stripe_customer_id' in update, false);
-  assertEquals('stripe_account' in update, false);
+  assertEquals(result, { active: false, status: 'none' });
+  const updates = profileUpdates(writes);
+  assertEquals(updates.some((u) => u.subscription_status === 'active'), false);
+  assertEquals(updates.some((u) => 'stripe_customer_id' in u || 'stripe_account' in u), false);
+  assertEquals(writes.some((w) => w.table === 'subscriptions' && w.payload.stripe_subscription_id === 'sub_ae'), false);
 });
 
 Deno.test('R1: an AE subscription found by email never takes over an FR member whose FR sub still bills', async () => {
@@ -328,10 +327,10 @@ Deno.test('R1: an AE member is not relinked to another AE customer found by emai
     ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_ae_2', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
   };
   const result = await reconcileProfileSubscription(client, clients, userId, 'cus_AE', email);
-  assertEquals(result, { active: true, status: 'active' });
-  const [update] = profileUpdates(writes);
-  assertEquals('stripe_subscription_id' in update, false);
-  assertEquals('stripe_customer_id' in update, false);
+  assertEquals(result, { active: false, status: 'none' });
+  const updates = profileUpdates(writes);
+  assertEquals(updates.some((u) => u.subscription_status === 'active'), false);
+  assertEquals(updates.some((u) => u.stripe_subscription_id === 'sub_ae_2' || 'stripe_customer_id' in u), false);
 });
 
 Deno.test('F1: a foreign customer id does not hide a lifetime purchase found by email', async () => {
@@ -390,4 +389,52 @@ Deno.test('F3: an AE member keeps access from a leftover FR subscription without
   assertEquals('stripe_subscription_id' in update, false);
   assertEquals('stripe_customer_id' in update, false);
   assertEquals('stripe_account' in update, false);
+});
+
+Deno.test('N1: a lapsed FR member who buys the UAE payment link with her email is not given unmanageable access', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: null, subscription_status: 'none', email },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'canceled'), customer: 'cus_FR' }] } }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
+  assertEquals(result.active, false);
+  // Property: no active status unless the billing subscription is stored on the profile.
+  for (const update of profileUpdates(writes)) {
+    if (update.subscription_status === 'active' || update.subscription_status === 'trial') {
+      assertEquals(update.stripe_subscription_id, 'sub_AE');
+    }
+  }
+  assertEquals(writes.some((w) => w.table === 'subscriptions' && w.payload.stripe_subscription_id === 'sub_AE'), false);
+});
+
+Deno.test('N1: an unproven AE subscription does not hide an admin grant', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', subscription_status: 'active', subscription_plan: 'annual', email },
+    grantRows: [{ status: 'active', stripe_subscription_id: null, expires_at: '2999-01-01T00:00:00Z' }],
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: {} }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [email]: ['cus_AE2'] }),
+  };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
+  assertEquals(result, { active: true, status: 'active', plan: 'annual' });
+  assertEquals(profileUpdates(writes).length, 0);
+});
+
+Deno.test('N1: once support adds her user id to the UAE subscription metadata, it is linked', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: null, subscription_status: 'none', email },
+  });
+  const aeSub = { ...sub('sub_AE', 'active'), customer: 'cus_AE2', metadata: { supabase_user_id: userId } };
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: {} }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_AE2: { subs: [aeSub] } }, { [email]: ['cus_AE2'] }),
+  };
+  await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
+  const [update] = profileUpdates(writes);
+  assertEquals(update.stripe_subscription_id, 'sub_AE');
+  assertEquals(update.stripe_account, 'ae');
 });
