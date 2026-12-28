@@ -198,3 +198,72 @@ describe('AE events', () => {
     expect(route).toMatchObject({ kind: 'sync_subscription', account });
   });
 });
+
+describe('R2: an email match on AE never stores a customer id', () => {
+  /** Mirrors the real lookups: profiles live in one store, userIdFromEmail used to write the customer. */
+  function store(member: WebhookProfile & { stripe_customer_id: string | null }) {
+    const profiles = [member];
+    const calls: unknown[][] = [];
+    const looked: WebhookLookups = {
+      profileById: async (id) => profiles.find((p) => p.id === id) ?? null,
+      profileByCustomer: async (customerId) => profiles.find((p) => p.stripe_customer_id === customerId) ?? null,
+      checkoutEmail: async () => member.email,
+      customerEmail: async () => member.email,
+      userIdFromEmail: async (...args: unknown[]) => {
+        calls.push(args);
+        const [, customerId] = args as [string, string | null | undefined];
+        if (customerId && !member.stripe_customer_id) member.stripe_customer_id = customerId;
+        return member.id;
+      },
+    };
+    return { looked, member, calls };
+  }
+
+  it('after an ignored email-identified AE event, a later AE update for the same customer is still ignored', async () => {
+    const { looked, member, calls } = store({
+      ...profile({ stripe_subscription_id: null, subscription_status: 'active' }),
+      stripe_customer_id: null,
+    });
+    const created = await routeStripeEvent(
+      subEvent('customer.subscription.created', { id: 'sub_ae', customer: 'cus_AE' }),
+      'ae',
+      looked
+    );
+    expect(created.kind).toBe('ignore');
+    const updated = await routeStripeEvent(
+      subEvent('customer.subscription.updated', { id: 'sub_ae', customer: 'cus_AE' }),
+      'ae',
+      looked
+    );
+    expect(updated.kind).toBe('ignore');
+    expect(member.stripe_customer_id).toBeNull();
+    expect(calls.every((args) => args[1] == null)).toBe(true);
+  });
+
+  it('a lapsed FR member with an FR customer is not moved by an AE payment link bought with her email', async () => {
+    const { looked } = store({
+      ...profile({ stripe_subscription_id: 'sub_fr', subscription_status: 'expired' }),
+      stripe_customer_id: 'cus_FR',
+    });
+    const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE' }), 'ae', looked);
+    expect(route.kind).toBe('ignore');
+  });
+
+  it('an email match whose stored customer is the event customer counts as the same member', async () => {
+    const { looked } = store({
+      ...profile({ stripe_account: 'ae', stripe_subscription_id: 'sub_ae', subscription_status: 'active' }),
+      stripe_customer_id: 'cus_AE',
+    });
+    const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE', subscription: 'sub_ae' }), 'ae', looked);
+    expect(route).toMatchObject({ kind: 'sync_subscription', subscriptionId: 'sub_ae', account: 'ae' });
+  });
+
+  it('a new buyer on the AE payment link is still activated and gets the AE customer', async () => {
+    const { looked } = store({
+      ...profile({ stripe_subscription_id: null, subscription_status: 'none' }),
+      stripe_customer_id: null,
+    });
+    const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE' }), 'ae', looked);
+    expect(route).toMatchObject({ kind: 'sync_subscription', customerId: 'cus_AE', account: 'ae' });
+  });
+});

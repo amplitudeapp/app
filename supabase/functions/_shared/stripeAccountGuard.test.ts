@@ -355,8 +355,62 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
     expect(aeCreated('customer', 'active')).toBe('apply_and_switch_to_ae');
   });
 
-  it.each(['expired', 'none', null])('a lapsed FR member (%s) who buys on AE by email switches', (status) => {
-    expect(aeCreated('email', status)).toBe('apply_and_switch_to_ae');
+  it.each(['expired', 'none', null])(
+    'a new member with no Stripe footprint (%s) who buys on AE by email switches',
+    (status) => {
+      expect(
+        decideSubscriptionEvent({
+          eventAccount: 'ae',
+          eventType: 'customer.subscription.created',
+          eventSubId: 'sub_ae',
+          eventSubStatus: 'active',
+          identifiedBy: 'email',
+          profile: frProfile({ subscription_status: status, stripe_subscription_id: null, stripe_customer_id: null }),
+        })
+      ).toBe('apply_and_switch_to_ae');
+    }
+  );
+
+  it.each(['expired', 'none', null])(
+    'R1/R2: a lapsed FR member (%s) whose FR sub may still bill is not moved by an email match',
+    (status) => {
+      expect(aeCreated('email', status)).toBe('ignore');
+    }
+  );
+
+  it('R2: a member with a stored FR customer but no sub is not moved by an email match', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'checkout.session.completed',
+        eventSubId: 'sub_ae',
+        eventSubStatus: 'active',
+        identifiedBy: 'email',
+        profile: frProfile({ subscription_status: 'none', stripe_subscription_id: null, stripe_customer_id: 'cus_FR' }),
+      })
+    ).toBe('ignore');
+  });
+
+  it('an AE member matched by email only is not relinked to another AE sub', () => {
+    expect(
+      decideSubscriptionEvent({
+        eventAccount: 'ae',
+        eventType: 'customer.subscription.created',
+        eventSubId: 'sub_ae_2',
+        eventSubStatus: 'active',
+        identifiedBy: 'email',
+        profile: aeProfile({ subscription_status: 'none', stripe_customer_id: 'cus_AE' }),
+      })
+    ).toBe('ignore');
+  });
+
+  it.each(
+    combinations
+      .filter((c) => c.eventAccount === 'ae')
+      .flatMap((c) => [null, 'cus_x'].map((cus) => ({ ...c, profile: { ...c.profile, stripe_customer_id: cus } })))
+      .filter((c) => c.profile.stripe_customer_id !== null || c.profile.stripe_subscription_id !== null)
+  )('property: an email-only AE match never touches a profile with a Stripe footprint: %j', (input) => {
+    expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe('ignore');
   });
 
   it.each(
@@ -370,8 +424,8 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
     expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe('ignore');
   });
 
-  it.each(combinations.filter((c) => c.eventAccount === 'fr' || c.profile.stripe_account === 'ae'))(
-    'property: the email rule changes nothing outside an AE event on an FR member: %j',
+  it.each(combinations.filter((c) => c.eventAccount === 'fr'))(
+    'property: the email rule changes nothing for FR events: %j',
     (input) => {
       expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe(decideSubscriptionEvent(input));
     }

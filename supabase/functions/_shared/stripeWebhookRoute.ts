@@ -36,8 +36,8 @@ export type WebhookLookups = {
   profileByCustomer(customerId: string): Promise<WebhookProfile | null>;
   checkoutEmail(session: CheckoutSessionLike): Promise<string | null>;
   customerEmail(customerId: string): Promise<string | null>;
-  /** Finds or creates the member for an email seen on Stripe. */
-  userIdFromEmail(email: string, customerId: string | null): Promise<string | null>;
+  /** Finds or creates the member for an email seen on Stripe; never stores a customer id. */
+  userIdFromEmail(email: string): Promise<string | null>;
 };
 
 export type IgnoredLog = {
@@ -89,6 +89,16 @@ function ignored(
   };
 }
 
+/** An email match whose stored customer is the event's customer is the same member. */
+function provenBy(
+  identifiedBy: GuardInput['identifiedBy'],
+  profile: WebhookProfile | null,
+  customerId: string | null
+): GuardInput['identifiedBy'] {
+  if (identifiedBy !== 'email') return identifiedBy;
+  return customerId && profile?.stripe_customer_id === customerId ? 'customer' : 'email';
+}
+
 function isIgnored(
   event: EventLike,
   eventAccount: StripeAccount,
@@ -125,12 +135,12 @@ export async function routeStripeEvent(
 
     if (!userId) {
       checkoutEmail = await lookups.checkoutEmail(session);
-      if (checkoutEmail) userId = await lookups.userIdFromEmail(checkoutEmail, customerId);
+      if (checkoutEmail) userId = await lookups.userIdFromEmail(checkoutEmail);
     }
 
     if (userId) {
       const profile = await lookups.profileById(userId);
-      const identifiedBy = metadataUserId ? 'metadata' : 'email';
+      const identifiedBy = provenBy(metadataUserId ? 'metadata' : 'email', profile, customerId);
       if (isIgnored(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy)) {
         return ignored(event, eventAccount, subscriptionId, profile);
       }
@@ -174,13 +184,14 @@ export async function routeStripeEvent(
     if (!userId && customerId) {
       const email = await lookups.customerEmail(customerId);
       if (email) {
-        userId = await lookups.userIdFromEmail(email, customerId);
+        userId = await lookups.userIdFromEmail(email);
         identifiedBy = 'email';
       }
     }
 
     if (!userId) return { kind: 'none' };
     profile ??= await lookups.profileById(userId);
+    identifiedBy = provenBy(identifiedBy, profile, customerId);
     if (isIgnored(event, eventAccount, subscription.id, subscription.status, profile, identifiedBy)) {
       return ignored(event, eventAccount, subscription.id, profile);
     }

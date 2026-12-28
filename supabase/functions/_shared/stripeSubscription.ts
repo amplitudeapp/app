@@ -11,8 +11,10 @@ import {
   type AccountFindings,
   canReconcileWith,
   type DbAccess,
+  hasLinkedLifetime,
   hasStripeAccess,
   isActiveAdminGrant,
+  isSameMember,
   isResourceMissing,
   normalisedMonthlyPrice,
   pickActiveAcrossAccounts,
@@ -236,6 +238,11 @@ async function findSubscriptionOnAccount(
   return { customerId: customers.data[0]?.id ?? null, subscription: null };
 }
 
+function customerIdOf(ref: string | { id: string } | null | undefined): string | null {
+  if (!ref) return null;
+  return typeof ref === 'string' ? ref : ref.id ?? null;
+}
+
 /**
  * Recalcule le statut premium sur tous les comptes Stripe configurés : à vie
  * prioritaire, puis abonnement récurrent actif (UAE d'abord), puis accès en base.
@@ -263,6 +270,8 @@ export async function reconcileProfileSubscription(
     throw new Error(`[stripe] cannot reconcile ${userId}: the AE Stripe client is not available`);
   }
   const knownCustomerId = customerId ?? profile?.stripe_customer_id ?? null;
+  const sameMember = (objectCustomerId: string | null, metadataUserId: string | null | undefined) =>
+    isSameMember({ userId, storedCustomerId: profile?.stripe_customer_id, objectCustomerId, metadataUserId });
 
   if (knownCustomerId || email) {
     for (const account of accounts) {
@@ -271,16 +280,33 @@ export async function reconcileProfileSubscription(
         null
       );
       if (session) lifetimeSessions[account] = session;
-      findings.push({ account, hasLifetime: Boolean(session), activeSubscriptionId: null });
+      const proven =
+        session !== null &&
+        sameMember(
+          customerIdOf(session.customer),
+          session.metadata?.supabase_user_id ?? session.client_reference_id
+        );
+      findings.push({
+        account,
+        hasLifetime: Boolean(session),
+        activeSubscriptionId: null,
+        lifetimeLink: subscriptionLinkFor(profileAccount, account, proven),
+      });
     }
 
-    if (!hasStripeAccess(findings)) {
+    // An email-only lifetime grants access at most: a live subscription may still be the member's own.
+    if (!hasLinkedLifetime(findings)) {
       for (const finding of findings) {
         const found = await findSubscriptionOnAccount(clients[finding.account]!, knownCustomerId, email);
         customers[finding.account] = found.customerId;
         if (found.subscription) {
           subscriptions[finding.account] = found.subscription;
           finding.activeSubscriptionId = found.subscription.id;
+          const proven = sameMember(
+            customerIdOf(found.subscription.customer) ?? found.customerId,
+            found.subscription.metadata?.supabase_user_id
+          );
+          finding.subscriptionLink = subscriptionLinkFor(profileAccount, finding.account, proven);
         }
       }
     }
@@ -302,7 +328,7 @@ export async function reconcileProfileSubscription(
       userId,
       resolvedCustomerId,
       lifetimeSession,
-      { account: choice.account }
+      { account: choice.account, accessOnly: choice.accessOnly }
     );
     return { active: true, status: 'active', plan: 'lifetime' };
   }
@@ -318,7 +344,7 @@ export async function reconcileProfileSubscription(
       {
         account: choice.account,
         clients,
-        accessOnly: subscriptionLinkFor(profileAccount, choice.account) === 'access_only',
+        accessOnly: choice.accessOnly === true,
       }
     );
     const status = subscription.status === 'trialing' ? 'trial' : 'active';
@@ -515,14 +541,15 @@ export async function syncLifetimePurchaseProfile(
       : dbProduct?.billing_type ?? 'lifetime';
 
   const payload: Record<string, unknown> = {
-    stripe_subscription_id: null,
     subscription_status: 'active',
     subscription_expires_at: null,
     subscription_plan: subscriptionPlan,
-    ...stripeAccountPatch(options?.account ?? 'fr'),
     updated_at: new Date().toISOString(),
   };
-  if (customerId) payload.stripe_customer_id = customerId;
+  if (!options?.accessOnly) {
+    Object.assign(payload, { stripe_subscription_id: null, ...stripeAccountPatch(options?.account ?? 'fr') });
+    if (customerId) payload.stripe_customer_id = customerId;
+  }
 
   const { error: profileError } = await supabase.from('profiles').update(payload).eq('id', userId);
   if (profileError) {

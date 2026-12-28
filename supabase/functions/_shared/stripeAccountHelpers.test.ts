@@ -274,3 +274,57 @@ describe('verifyWithEitherSecret (real Stripe signatures)', () => {
     );
   });
 });
+
+describe('R1: access-only findings never beat a linked one', () => {
+  const aeByEmail = (f: Partial<AccountFindings>): AccountFindings => ({
+    ...nothing('ae'),
+    subscriptionLink: 'access_only',
+    lifetimeLink: 'access_only',
+    ...f,
+  });
+
+  it('a live FR sub wins over an AE sub matched by email only', () => {
+    expect(
+      pickActiveAcrossAccounts(
+        [{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ activeSubscriptionId: 'sub_ae' })],
+        null
+      )
+    ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
+  });
+
+  it('a live FR sub wins over an AE lifetime matched by email only', () => {
+    expect(
+      pickActiveAcrossAccounts(
+        [{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ hasLifetime: true })],
+        null
+      )
+    ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
+  });
+
+  it('an AE sub matched by email only grants access without linking', () => {
+    expect(pickActiveAcrossAccounts([nothing('fr'), aeByEmail({ activeSubscriptionId: 'sub_ae' })], null)).toEqual({
+      kind: 'subscription',
+      account: 'ae',
+      subscriptionId: 'sub_ae',
+      accessOnly: true,
+    });
+  });
+
+  it('an AE lifetime matched by email only grants access without linking', () => {
+    expect(pickActiveAcrossAccounts([nothing('fr'), aeByEmail({ hasLifetime: true })], null)).toEqual({
+      kind: 'lifetime',
+      account: 'ae',
+      accessOnly: true,
+    });
+  });
+
+  it.each([
+    [[{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ activeSubscriptionId: 'sub_ae', hasLifetime: true })]],
+    [[aeByEmail({ activeSubscriptionId: 'sub_ae' }), { ...nothing('fr'), hasLifetime: true }]],
+    [[aeByEmail({ hasLifetime: true }), { ...nothing('fr'), activeSubscriptionId: 'sub_fr' }]],
+  ])('property: a linked finding is always picked over an access-only one: %j', (findings) => {
+    const choice = pickActiveAcrossAccounts(findings, null);
+    expect(choice.kind === 'subscription' || choice.kind === 'lifetime').toBe(true);
+    expect((choice as { accessOnly?: boolean }).accessOnly).toBeUndefined();
+  });
+});

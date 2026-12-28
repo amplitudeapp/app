@@ -1,6 +1,5 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import type Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
-import { nextCustomerId } from './stripeAccountGuard.ts';
 
 export type ProfileAuthRow = {
   id: string;
@@ -66,10 +65,13 @@ export async function resolveAuthUserIdByEmail(
   return null;
 }
 
+/**
+ * Never writes stripe_customer_id: an email proves nothing, so the customer is only
+ * stored once the webhook guard has accepted the event (see syncSubscriptionProfile).
+ */
 export async function resolveOrCreateUserFromStripeEmail(
   admin: SupabaseClient,
-  email: string,
-  customerId?: string | null
+  email: string
 ): Promise<string | null> {
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
@@ -100,24 +102,6 @@ export async function resolveOrCreateUserFromStripeEmail(
     email: normalized,
     updated_at: new Date().toISOString(),
   };
-  if (customerId) {
-    const { data: existing } = await admin
-      .from('profiles')
-      .select('stripe_customer_id')
-      .eq('id', userId)
-      .maybeSingle();
-    const nextId = nextCustomerId(existing?.stripe_customer_id, customerId);
-    if (nextId) {
-      patch.stripe_customer_id = nextId;
-    } else {
-      console.warn('[stripeUser] kept the stored Stripe customer, ignored another one', {
-        userId,
-        stored: existing?.stripe_customer_id,
-        incoming: customerId,
-      });
-    }
-  }
-
   // Upsert: le trigger handle_new_user peut être en retard, ou absent sur certains users.
   const { error: profileError } = await admin.from('profiles').upsert(patch, { onConflict: 'id' });
   if (profileError) {

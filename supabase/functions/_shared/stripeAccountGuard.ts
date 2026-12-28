@@ -15,6 +15,7 @@ export type GuardProfile = {
   stripe_account: StripeAccount | string | null;
   stripe_subscription_id: string | null;
   subscription_status: string | null;
+  stripe_customer_id?: string | null;
 };
 
 export type GuardInput = {
@@ -45,6 +46,13 @@ function isActiveProfileStatus(status: string | null): boolean {
   return status === 'active' || status === 'trial';
 }
 
+/** A profile that already has a Stripe customer, a subscription or access has something an email must not take over. */
+function hasSomethingToProtect(profile: GuardProfile | null): boolean {
+  return Boolean(
+    profile?.stripe_customer_id || profile?.stripe_subscription_id || isActiveProfileStatus(profile?.subscription_status ?? null)
+  );
+}
+
 /**
  * Migration is one-way FR -> AE: an FR event never touches an AE member, and an
  * AE event only takes over an FR member when it carries a live subscription.
@@ -56,8 +64,12 @@ export function decideSubscriptionEvent(input: GuardInput): GuardDecision {
 
   if (input.eventAccount === 'fr' && profileAccount === 'ae') return 'ignore';
 
+  // Only a brand-new member may be found by email on AE: anyone else needs the same customer or metadata.
+  if (input.eventAccount === 'ae' && input.identifiedBy === 'email' && hasSomethingToProtect(input.profile)) {
+    return 'ignore';
+  }
+
   if (input.eventAccount === 'ae' && profileAccount === 'fr') {
-    if (input.identifiedBy === 'email' && isActiveProfileStatus(profileStatus)) return 'ignore';
     return ACTIVATING_EVENTS.includes(input.eventType) && isActiveStripeStatus(input.eventSubStatus)
       ? 'apply_and_switch_to_ae'
       : 'ignore';
@@ -129,12 +141,33 @@ export function syncAccountFor(profileAccount: unknown, configured: StripeAccoun
   return configured.includes(own) ? own : null;
 }
 
-/** An AE member keeps access from a leftover FR subscription but is never linked back to it. */
+export type StripeLink = 'link' | 'access_only';
+
+export type SameMemberInput = {
+  userId: string;
+  storedCustomerId: string | null | undefined;
+  objectCustomerId: string | null | undefined;
+  metadataUserId: string | null | undefined;
+};
+
+/** The UAE customer copy keeps the same cus_ id; otherwise only our own metadata proves who it is. */
+export function isSameMember(input: SameMemberInput): boolean {
+  if (input.metadataUserId && input.metadataUserId === input.userId) return true;
+  return Boolean(input.storedCustomerId && input.storedCustomerId === input.objectCustomerId);
+}
+
+/**
+ * An AE member keeps access from a leftover FR subscription but is never linked back to it,
+ * and an AE object without proof it is the same member only grants access.
+ */
 export function subscriptionLinkFor(
   profileAccount: unknown,
-  subscriptionAccount: StripeAccount
-): 'link' | 'access_only' {
-  return asStripeAccount(profileAccount) === 'ae' && subscriptionAccount === 'fr' ? 'access_only' : 'link';
+  subscriptionAccount: StripeAccount,
+  provenSameMember = true
+): StripeLink {
+  if (asStripeAccount(profileAccount) === 'ae' && subscriptionAccount === 'fr') return 'access_only';
+  if (subscriptionAccount === 'ae' && !provenSameMember) return 'access_only';
+  return 'link';
 }
 
 /** Migration is one-way: the column is only ever written to move a member to AE. */
@@ -146,13 +179,15 @@ export type AccountFindings = {
   account: StripeAccount;
   hasLifetime: boolean;
   activeSubscriptionId: string | null;
+  lifetimeLink?: StripeLink;
+  subscriptionLink?: StripeLink;
 };
 
 export type DbAccess = 'lifetime' | 'admin_grant' | null;
 
 export type ReconcileChoice =
-  | { kind: 'lifetime'; account: StripeAccount }
-  | { kind: 'subscription'; account: StripeAccount; subscriptionId: string }
+  | { kind: 'lifetime'; account: StripeAccount; accessOnly?: true }
+  | { kind: 'subscription'; account: StripeAccount; subscriptionId: string; accessOnly?: true }
   | { kind: 'restore_lifetime_from_db' }
   | { kind: 'keep_admin_grant' }
   | { kind: 'wipe' };
@@ -168,16 +203,33 @@ export function hasStripeAccess(findings: AccountFindings[]): boolean {
   return findings.some((f) => f.hasLifetime || f.activeSubscriptionId);
 }
 
-/** Lifetime first, then a live subscription, then what the database grants; wipe last. */
+export function hasLinkedLifetime(findings: AccountFindings[]): boolean {
+  return findings.some((f) => f.hasLifetime && f.lifetimeLink !== 'access_only');
+}
+
+/**
+ * Linked findings first (lifetime, then a live subscription), then access-only ones,
+ * then what the database grants; wipe last.
+ */
 export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: DbAccess): ReconcileChoice {
   const ordered = byPreference(findings);
 
-  const lifetime = ordered.find((f) => f.hasLifetime);
-  if (lifetime) return { kind: 'lifetime', account: lifetime.account };
+  for (const linked of [true, false]) {
+    const extra = linked ? {} : { accessOnly: true as const };
+    const lifetime = ordered.find((f) => f.hasLifetime && (f.lifetimeLink !== 'access_only') === linked);
+    if (lifetime) return { kind: 'lifetime', account: lifetime.account, ...extra };
 
-  const subscribed = ordered.find((f) => f.activeSubscriptionId);
-  if (subscribed?.activeSubscriptionId) {
-    return { kind: 'subscription', account: subscribed.account, subscriptionId: subscribed.activeSubscriptionId };
+    const subscribed = ordered.find(
+      (f) => f.activeSubscriptionId && (f.subscriptionLink !== 'access_only') === linked
+    );
+    if (subscribed?.activeSubscriptionId) {
+      return {
+        kind: 'subscription',
+        account: subscribed.account,
+        subscriptionId: subscribed.activeSubscriptionId,
+        ...extra,
+      };
+    }
   }
 
   if (dbAccess === 'lifetime') return { kind: 'restore_lifetime_from_db' };

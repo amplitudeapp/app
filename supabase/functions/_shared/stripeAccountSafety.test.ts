@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canReconcileWith,
   configuredAccounts,
+  isSameMember,
   subscriptionLinkFor,
   syncAccountFor,
   type StripeAccount,
@@ -73,5 +74,38 @@ describe('configuredAccounts', () => {
     [{ fr: undefined, ae: 1 }, ['ae']],
   ])('%j gives %j', (clients, expected) => {
     expect(configuredAccounts(clients)).toEqual(expected);
+  });
+});
+
+describe('R1: a UAE object only links a member with proof it is the same member', () => {
+  it.each([
+    [{ userId: 'u1', storedCustomerId: 'cus_1', objectCustomerId: 'cus_1', metadataUserId: null }, true],
+    [{ userId: 'u1', storedCustomerId: 'cus_FR', objectCustomerId: 'cus_AE', metadataUserId: 'u1' }, true],
+    [{ userId: 'u1', storedCustomerId: 'cus_FR', objectCustomerId: 'cus_AE', metadataUserId: null }, false],
+    [{ userId: 'u1', storedCustomerId: null, objectCustomerId: 'cus_AE', metadataUserId: null }, false],
+    [{ userId: 'u1', storedCustomerId: null, objectCustomerId: null, metadataUserId: null }, false],
+    [{ userId: 'u1', storedCustomerId: 'cus_FR', objectCustomerId: 'cus_AE', metadataUserId: 'u2' }, false],
+  ])('isSameMember(%j) is %s', (input, expected) => {
+    expect(isSameMember(input)).toBe(expected);
+  });
+
+  it('an AE subscription found by email alone only grants access, whatever the profile account', () => {
+    expect(subscriptionLinkFor('fr', 'ae', false)).toBe('access_only');
+    expect(subscriptionLinkFor('ae', 'ae', false)).toBe('access_only');
+    expect(subscriptionLinkFor(null, 'ae', false)).toBe('access_only');
+  });
+
+  it('transition: an FR member is still linked to an FR subscription found by email', () => {
+    expect(subscriptionLinkFor('fr', 'fr', false)).toBe('link');
+  });
+
+  it.each(
+    profileAccounts.flatMap((p) =>
+      (['fr', 'ae'] as StripeAccount[]).flatMap((s) => [true, false].map((proven) => [p, s, proven] as const))
+    )
+  )('property: profile %s, sub on %s, proven %s never links an unproven AE sub', (p, s, proven) => {
+    const link = subscriptionLinkFor(p, s, proven);
+    if (s === 'ae' && !proven) expect(link).toBe('access_only');
+    if (p === 'ae' && s === 'fr') expect(link).toBe('access_only');
   });
 });

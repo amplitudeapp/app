@@ -20,7 +20,7 @@ import {
 import { stripeSecretSettingKey, type StripeAccount, verifyWithEitherSecret } from '../_shared/stripeAccountGuard.ts';
 import { routeStripeEvent, type WebhookProfile } from '../_shared/stripeWebhookRoute.ts';
 
-const PROFILE_COLUMNS = 'id, email, stripe_account, stripe_subscription_id, subscription_status';
+const PROFILE_COLUMNS = 'id, email, stripe_account, stripe_subscription_id, subscription_status, stripe_customer_id';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
           return null;
         }
       },
-      userIdFromEmail: (email, customerId) => resolveOrCreateUserFromStripeEmail(supabase, email, customerId),
+      userIdFromEmail: (email) => resolveOrCreateUserFromStripeEmail(supabase, email),
     });
 
     if (route.kind === 'ignore') {
