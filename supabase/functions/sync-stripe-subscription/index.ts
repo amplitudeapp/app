@@ -5,12 +5,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import { getPublishableKey, getSecretKey, getSupabaseUrl } from '../_shared/supabaseKeys.ts';
 import {
   activateCheckoutSession,
-  getStripeClient,
+  getAllStripeClients,
   reconcileProfileSubscription,
   resolveStripeCustomerId,
   stripeCorsHeaders,
 } from '../_shared/stripeSubscription.ts';
 import { isPremiumProfile } from '../_shared/stripeUser.ts';
+import { asStripeAccount, isResourceMissing } from '../_shared/stripeAccountGuard.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -69,13 +70,16 @@ Deno.serve(async (req) => {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('subscription_status, subscription_expires_at, subscription_plan')
+    .select('subscription_status, subscription_expires_at, subscription_plan, stripe_account')
     .eq('id', userId)
     .maybeSingle();
 
   const profilePremium = profile ? isPremiumProfile(profile) : false;
 
-  const stripe = await getStripeClient(supabase, encryptionKey);
+  const clients = await getAllStripeClients(supabase, encryptionKey);
+  const profileAccount = asStripeAccount(profile?.stripe_account);
+  const account = clients[profileAccount] ? profileAccount : 'fr';
+  const stripe = clients[account];
   if (!stripe) {
     return new Response(JSON.stringify({ error: 'Stripe not configured' }), {
       status: 500,
@@ -85,14 +89,19 @@ Deno.serve(async (req) => {
 
   try {
     if (sessionId) {
+      // A session created on the other Stripe account is unknown here: reconcile finds it.
       const direct = await activateCheckoutSession(
         supabase,
         stripe,
         userId,
         userEmail,
         sessionId,
-        { encryptionKey }
-      );
+        { encryptionKey, account, clients }
+      ).catch((error) => {
+        if (!isResourceMissing(error)) throw error;
+        console.warn('[sync-stripe-subscription] checkout session not on', account, sessionId);
+        return { active: false, status: 'none', plan: undefined };
+      });
       if (direct.active) {
         return new Response(
           JSON.stringify({
@@ -108,7 +117,7 @@ Deno.serve(async (req) => {
     const customerId = await resolveStripeCustomerId(stripe, supabase, userId, userEmail);
     const reconciled = await reconcileProfileSubscription(
       supabase,
-      stripe,
+      clients,
       userId,
       customerId,
       userEmail

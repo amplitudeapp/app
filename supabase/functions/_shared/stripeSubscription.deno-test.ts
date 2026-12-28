@@ -1,0 +1,175 @@
+// Run with: deno test supabase/functions/_shared/stripeSubscription.deno-test.ts
+// Drives the real reconcile code with in-memory Supabase and Stripe fakes.
+import { deepStrictEqual as assertEquals } from 'node:assert/strict';
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
+import type Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
+import { reconcileProfileSubscription, syncSubscriptionProfile, type StripeClients } from './stripeSubscription.ts';
+
+type Write = { table: string; op: 'update' | 'upsert'; payload: Record<string, unknown>; filters: string[] };
+
+type Db = {
+  profile: Record<string, unknown>;
+  lifetimeRows?: unknown[];
+  grantRows?: unknown[];
+};
+
+function fakeSupabase(db: Db) {
+  const writes: Write[] = [];
+  const from = (table: string) => {
+    let op: 'select' | 'update' | 'upsert' = 'select';
+    let payload: Record<string, unknown> = {};
+    const filters: string[] = [];
+    const result = () => {
+      if (op !== 'select') {
+        writes.push({ table, op, payload, filters });
+        return { data: null, error: null };
+      }
+      if (table === 'profiles') return { data: db.profile, error: null };
+      if (table === 'subscriptions') {
+        const isGrantQuery = filters.some((f) => f.startsWith('in:status'));
+        return { data: isGrantQuery ? db.grantRows ?? [] : db.lifetimeRows ?? [], error: null };
+      }
+      return { data: null, error: null };
+    };
+    const builder = {
+      select: () => builder,
+      update: (p: Record<string, unknown>) => ((op = 'update'), (payload = p), builder),
+      upsert: (p: Record<string, unknown>) => ((op = 'upsert'), (payload = p), builder),
+      eq: (c: string, v: unknown) => (filters.push(`eq:${c}=${v}`), builder),
+      neq: (c: string, v: unknown) => (filters.push(`neq:${c}=${v}`), builder),
+      is: (c: string, v: unknown) => (filters.push(`is:${c}=${v}`), builder),
+      in: (c: string, v: unknown) => (filters.push(`in:${c}=${v}`), builder),
+      maybeSingle: () => Promise.resolve(result()),
+      then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve(result()).then(resolve, reject),
+    };
+    return builder;
+  };
+  return { client: { from } as unknown as SupabaseClient, writes };
+}
+
+const missing = () => Promise.reject({ code: 'resource_missing' });
+
+function sub(id: string, status: string): Record<string, unknown> {
+  return {
+    id,
+    status,
+    customer: 'cus_1',
+    metadata: {},
+    current_period_end: 1_900_000_000,
+    items: {
+      data: [
+        { price: { id: 'price_1', product: 'prod_1', unit_amount: 11940, recurring: { interval: 'month', interval_count: 6 } } },
+      ],
+    },
+  };
+}
+
+function fakeStripe(opts: { subs?: Record<string, unknown>[]; customerMissing?: boolean }) {
+  const subs = opts.subs ?? [];
+  return {
+    customers: { list: () => Promise.resolve({ data: [] }) },
+    checkout: { sessions: { list: () => (opts.customerMissing ? missing() : Promise.resolve({ data: [] })) } },
+    subscriptions: {
+      list: () => (opts.customerMissing ? missing() : Promise.resolve({ data: subs })),
+      retrieve: (id: string) => {
+        const found = subs.find((s) => s.id === id);
+        return found ? Promise.resolve(found) : missing();
+      },
+    },
+  } as unknown as Stripe;
+}
+
+const profileUpdates = (writes: Write[]) =>
+  writes.filter((w) => w.table === 'profiles' && w.op === 'update').map((w) => w.payload);
+
+const userId = 'user_1';
+
+Deno.test('transition: FR only, active subscription keeps access without touching stripe_account', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_customer_id: 'cus_1', email: 'a@test.local' } });
+  const clients: StripeClients = { fr: fakeStripe({ subs: [sub('sub_fr', 'active')] }) };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', 'a@test.local');
+  assertEquals(result, { active: true, status: 'active' });
+  const [update] = profileUpdates(writes);
+  assertEquals(update.stripe_subscription_id, 'sub_fr');
+  assertEquals(update.subscription_status, 'active');
+  assertEquals('stripe_account' in update, false);
+});
+
+Deno.test('transition: FR only, cancelled with nothing else wipes access', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_customer_id: 'cus_1' } });
+  const clients: StripeClients = { fr: fakeStripe({ subs: [sub('sub_fr', 'canceled')] }) };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', null);
+  assertEquals(result, { active: false, status: 'none' });
+  assertEquals(profileUpdates(writes)[0].subscription_status, 'none');
+  assertEquals(profileUpdates(writes)[0].stripe_subscription_id, null);
+});
+
+Deno.test('transition: FR only, lifetime stored in the database is kept', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { subscription_plan: 'lifetime', subscription_status: 'active' },
+  });
+  const clients: StripeClients = { fr: fakeStripe({}) };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', null);
+  assertEquals(result, { active: true, status: 'active', plan: 'lifetime' });
+  assertEquals(profileUpdates(writes)[0].subscription_plan, 'lifetime');
+});
+
+Deno.test('an AE account that does not know the customer behaves like FR only', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_customer_id: 'cus_1' } });
+  const clients: StripeClients = {
+    fr: fakeStripe({ subs: [sub('sub_fr', 'active')] }),
+    ae: fakeStripe({ customerMissing: true }),
+  };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', null);
+  assertEquals(result, { active: true, status: 'active' });
+  const [update] = profileUpdates(writes);
+  assertEquals(update.stripe_subscription_id, 'sub_fr');
+  assertEquals('stripe_account' in update, false);
+});
+
+Deno.test('R1: FR cancelled but AE active keeps access and moves the member to AE in one update', async () => {
+  const { client, writes } = fakeSupabase({ profile: { stripe_customer_id: 'cus_1' } });
+  const clients: StripeClients = {
+    fr: fakeStripe({ subs: [sub('sub_fr', 'canceled')] }),
+    ae: fakeStripe({ subs: [sub('sub_ae', 'active')] }),
+  };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', null);
+  assertEquals(result, { active: true, status: 'active' });
+  const updates = profileUpdates(writes);
+  assertEquals(updates.length, 1);
+  assertEquals(updates[0].stripe_subscription_id, 'sub_ae');
+  assertEquals(updates[0].stripe_account, 'ae');
+});
+
+Deno.test('R9: nothing on Stripe but an admin grant in the database is not wiped', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { subscription_status: 'active', subscription_plan: 'annual' },
+    grantRows: [{ status: 'active', stripe_subscription_id: null, expires_at: '2999-01-01T00:00:00Z' }],
+  });
+  const clients: StripeClients = { fr: fakeStripe({}) };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_1', null);
+  assertEquals(result, { active: true, status: 'active', plan: 'annual' });
+  assertEquals(profileUpdates(writes).length, 0);
+});
+
+Deno.test('syncing an AE subscription writes stripe_account with the subscription fields', async () => {
+  const { client, writes } = fakeSupabase({ profile: {} });
+  const ae = fakeStripe({ subs: [sub('sub_ae', 'active')] });
+  await syncSubscriptionProfile(client, ae, userId, 'sub_ae', 'cus_1', { account: 'ae', clients: { ae } });
+  const [update] = profileUpdates(writes);
+  assertEquals(update.stripe_account, 'ae');
+  assertEquals(update.stripe_subscription_id, 'sub_ae');
+  const upsert = writes.find((w) => w.table === 'subscriptions' && w.op === 'upsert');
+  assertEquals(upsert?.payload.price_monthly, 19.9);
+  const cleanup = writes.find((w) => w.table === 'subscriptions' && w.op === 'update');
+  assertEquals(cleanup?.payload.status, 'cancelled');
+  assertEquals(cleanup?.filters.includes('neq:stripe_subscription_id=sub_ae'), true);
+});
+
+Deno.test('syncing an FR subscription never writes stripe_account', async () => {
+  const { client, writes } = fakeSupabase({ profile: {} });
+  const fr = fakeStripe({ subs: [sub('sub_fr', 'active')] });
+  await syncSubscriptionProfile(client, fr, userId, 'sub_fr', 'cus_1', { clients: { fr } });
+  assertEquals('stripe_account' in profileUpdates(writes)[0], false);
+});

@@ -51,6 +51,7 @@
     "postinstall": "node scripts/patch-react-native-health.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:edge": "deno test supabase/functions/_shared/*.deno-test.ts",
     "typecheck": "tsc --noEmit",
     "start": "expo start",
     "start:tunnel": "expo start -c --tunnel",
