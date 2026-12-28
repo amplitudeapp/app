@@ -11,14 +11,15 @@ import {
   type AccountFindings,
   canReconcileWith,
   type DbAccess,
+  emailMatchMayLink,
   hasLinkedLifetime,
   hasStripeAccess,
   isActiveAdminGrant,
+  isLiveSubscriptionStatus,
   isSameMember,
   isResourceMissing,
   normalisedMonthlyPrice,
   pickActiveAcrossAccounts,
-  recurringLinkFor,
   STRIPE_ACCOUNTS_BY_PREFERENCE,
   type StripeAccount,
   stripeAccountPatch,
@@ -213,12 +214,20 @@ async function orNothingOnAccount<T>(lookup: Promise<T>, fallback: T): Promise<T
   }
 }
 
+async function customerIdsByEmail(stripe: Stripe, email: string): Promise<string[]> {
+  const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
+  return customers.data.map((customer: Stripe.Customer) => customer.id);
+}
+
 /**
  * Customer ids differ across accounts unless the member was copied with the Stripe
  * data migration, so a stored id unknown here falls back to the email on this account.
+ * On AE a copied customer without a live sub also falls back: a re-subscription via the
+ * Payment Link creates a new customer.
  */
 async function findSubscriptionOnAccount(
   stripe: Stripe,
+  account: StripeAccount,
   customerId: string | null,
   email?: string | null
 ): Promise<{ customerId: string | null; subscription: Stripe.Subscription | null }> {
@@ -227,21 +236,46 @@ async function findSubscriptionOnAccount(
       findPremiumSubscription(stripe, customerId).then((found) => ({ found })),
       null
     );
-    if (subscription) return { customerId, subscription: subscription.found };
+    if (subscription && (subscription.found || account === 'fr')) {
+      return { customerId, subscription: subscription.found };
+    }
   }
   if (!email) return { customerId: null, subscription: null };
 
-  const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
-  for (const customer of customers.data) {
-    const subscription = await orNothingOnAccount(findPremiumSubscription(stripe, customer.id), null);
-    if (subscription) return { customerId: customer.id, subscription };
+  const customerIds = await customerIdsByEmail(stripe, email);
+  for (const id of customerIds) {
+    const subscription = await orNothingOnAccount(findPremiumSubscription(stripe, id), null);
+    if (subscription) return { customerId: id, subscription };
   }
-  return { customerId: customers.data[0]?.id ?? null, subscription: null };
+  return { customerId: customerIds[0] ?? null, subscription: null };
 }
 
 function customerIdOf(ref: string | { id: string } | null | undefined): string | null {
   if (!ref) return null;
   return typeof ref === 'string' ? ref : ref.id ?? null;
+}
+
+/** Every subscription that may still bill the member, on every account, by stored customer and email. */
+async function liveSubscriptionIds(
+  clients: StripeClients,
+  accounts: StripeAccount[],
+  customerId: string | null,
+  email?: string | null
+): Promise<string[]> {
+  const live: string[] = [];
+  for (const account of accounts) {
+    const stripe = clients[account]!;
+    const customerIds = new Set(customerId ? [customerId] : []);
+    if (email) (await customerIdsByEmail(stripe, email)).forEach((id) => customerIds.add(id));
+    for (const id of customerIds) {
+      const subs = await orNothingOnAccount(
+        stripe.subscriptions.list({ customer: id, status: 'all', limit: 20 }),
+        { data: [] as Stripe.Subscription[] }
+      );
+      live.push(...subs.data.filter((sub) => isLiveSubscriptionStatus(sub.status)).map((sub) => sub.id));
+    }
+  }
+  return live;
 }
 
 /**
@@ -273,6 +307,21 @@ export async function reconcileProfileSubscription(
   const knownCustomerId = customerId ?? profile?.stripe_customer_id ?? null;
   const sameMember = (objectCustomerId: string | null, metadataUserId: string | null | undefined) =>
     isSameMember({ userId, storedCustomerId: profile?.stripe_customer_id, objectCustomerId, metadataUserId });
+  let live: string[] | undefined;
+  /** Rule 2: without proof, a UAE object links only a member with no other live subscription anywhere. */
+  const linkable = async (account: StripeAccount, proven: boolean, candidateSubscriptionId: string | null) => {
+    if (proven || account !== 'ae') return true;
+    live ??= await liveSubscriptionIds(clients, accounts, knownCustomerId, email);
+    const allowed = emailMatchMayLink(live, candidateSubscriptionId);
+    if (!allowed) {
+      console.log('[stripe] email-matched UAE object ignored: the member has a live subscription', {
+        userId,
+        candidateSubscriptionId,
+        live,
+      });
+    }
+    return allowed;
+  };
 
   if (knownCustomerId || email) {
     for (const account of accounts) {
@@ -282,20 +331,23 @@ export async function reconcileProfileSubscription(
       );
       if (session) lifetimeSessions[account] = session;
       // client_reference_id can be set by anyone through a Payment Link URL: it proves nothing.
-      const proven =
-        session !== null && sameMember(customerIdOf(session.customer), session.metadata?.supabase_user_id);
       findings.push({
         account,
         hasLifetime: Boolean(session),
         activeSubscriptionId: null,
-        lifetimeLink: subscriptionLinkFor(profileAccount, account, proven),
+        lifetimeLink: session
+          ? subscriptionLinkFor(
+              profileAccount,
+              account,
+              await linkable(account, sameMember(customerIdOf(session.customer), session.metadata?.supabase_user_id), null)
+            )
+          : undefined,
       });
     }
 
-    // An email-only lifetime grants access at most: a live subscription may still be the member's own.
     if (!hasLinkedLifetime(findings)) {
       for (const finding of findings) {
-        const found = await findSubscriptionOnAccount(clients[finding.account]!, knownCustomerId, email);
+        const found = await findSubscriptionOnAccount(clients[finding.account]!, finding.account, knownCustomerId, email);
         customers[finding.account] = found.customerId;
         if (found.subscription) {
           subscriptions[finding.account] = found.subscription;
@@ -304,16 +356,11 @@ export async function reconcileProfileSubscription(
             customerIdOf(found.subscription.customer) ?? found.customerId,
             found.subscription.metadata?.supabase_user_id
           );
-          finding.subscriptionLink = recurringLinkFor(profileAccount, finding.account, proven);
-          if (finding.subscriptionLink === 'refused') {
-            console.warn('[stripe] live UAE subscription not proven to be this member, not granted', {
-              userId,
-              account: finding.account,
-              subscriptionId: found.subscription.id,
-              customerId: customerIdOf(found.subscription.customer) ?? found.customerId,
-              storedCustomerId: profile?.stripe_customer_id ?? null,
-            });
-          }
+          finding.subscriptionLink = subscriptionLinkFor(
+            profileAccount,
+            finding.account,
+            await linkable(finding.account, proven, found.subscription.id)
+          );
         }
       }
     }
@@ -324,11 +371,10 @@ export async function reconcileProfileSubscription(
 
   if (choice.kind === 'lifetime') {
     const lifetimeSession = lifetimeSessions[choice.account]!;
+    // A UAE purchase keeps its own customer: the stored one may not exist on that account.
+    const sessionCustomerId = customerIdOf(lifetimeSession.customer);
     const resolvedCustomerId =
-      customerId ??
-      (typeof lifetimeSession.customer === 'string'
-        ? lifetimeSession.customer
-        : lifetimeSession.customer?.id ?? null);
+      choice.account === 'ae' ? sessionCustomerId ?? customerId : customerId ?? sessionCustomerId;
     await syncLifetimePurchaseProfile(
       supabase,
       clients[choice.account]!,

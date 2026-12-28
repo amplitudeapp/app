@@ -2,6 +2,7 @@
 import {
   checkoutEventStatus,
   decideSubscriptionEvent,
+  type GuardDecision,
   type GuardInput,
   type GuardProfile,
   invoiceSubscriptionId,
@@ -62,6 +63,7 @@ export type WebhookRoute =
       notifyAdmin: boolean;
     }
   | { kind: 'sync_lifetime'; userId: string; customerId: string | null; account: StripeAccount; session: CheckoutSessionLike }
+  /** customerId is null for an email match: reconcile writes the customer only once it links her. */
   | { kind: 'reconcile'; userId: string; customerId: string | null; email: string | null };
 
 function refId(ref: Ref): string | null {
@@ -113,24 +115,31 @@ function checkoutClaim(
   return 'email';
 }
 
-function isIgnored(
+function decide(
   event: EventLike,
   eventAccount: StripeAccount,
   eventSubId: string | null,
   eventSubStatus: string | null,
   profile: WebhookProfile | null,
   identifiedBy: GuardInput['identifiedBy']
-): boolean {
-  return (
-    decideSubscriptionEvent({
-      eventAccount,
-      eventType: event.type as SubscriptionEventType,
-      eventSubId,
-      eventSubStatus,
-      profile,
-      identifiedBy,
-    }) === 'ignore'
-  );
+): GuardDecision {
+  return decideSubscriptionEvent({
+    eventAccount,
+    eventType: event.type as SubscriptionEventType,
+    eventSubId,
+    eventSubStatus,
+    profile,
+    identifiedBy,
+  });
+}
+
+function isIgnored(...args: Parameters<typeof decide>): boolean {
+  return decide(...args) === 'ignore';
+}
+
+/** Rule 2: an email match the profile cannot settle is left to reconcile, with no customer to write. */
+function reconcileByEmail(userId: string, email: string | null, profile: WebhookProfile | null): WebhookRoute {
+  return { kind: 'reconcile', userId, customerId: null, email: email ?? profile?.email ?? null };
 }
 
 /** Which member an event is about, what the guard decides, and what to write. */
@@ -157,9 +166,9 @@ export async function routeStripeEvent(
     if (userId) {
       const profile = await lookups.profileById(userId);
       const identifiedBy = provenBy(claimedBy, profile, customerId);
-      if (isIgnored(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy)) {
-        return ignored(event, eventAccount, subscriptionId, profile);
-      }
+      const decision = decide(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy);
+      if (decision === 'ignore') return ignored(event, eventAccount, subscriptionId, profile);
+      if (decision === 'reconcile') return reconcileByEmail(userId, checkoutEmail, profile);
       if (subscriptionId) {
         return { kind: 'sync_subscription', userId, subscriptionId, customerId, account: eventAccount, notifyAdmin: true };
       }
@@ -190,6 +199,7 @@ export async function routeStripeEvent(
     let userId = subscription.metadata?.supabase_user_id ?? null;
     let identifiedBy: GuardInput['identifiedBy'] = userId ? 'metadata' : undefined;
     let profile: WebhookProfile | null = null;
+    let email: string | null = null;
 
     if (!userId && customerId) {
       profile = await lookups.profileByCustomer(customerId);
@@ -198,7 +208,7 @@ export async function routeStripeEvent(
     }
 
     if (!userId && customerId) {
-      const email = await lookups.customerEmail(customerId);
+      email = await lookups.customerEmail(customerId);
       if (email) {
         userId = await lookups.userIdFromEmail(email);
         identifiedBy = 'email';
@@ -208,9 +218,9 @@ export async function routeStripeEvent(
     if (!userId) return { kind: 'none' };
     profile ??= await lookups.profileById(userId);
     identifiedBy = provenBy(identifiedBy, profile, customerId);
-    if (isIgnored(event, eventAccount, subscription.id, subscription.status, profile, identifiedBy)) {
-      return ignored(event, eventAccount, subscription.id, profile);
-    }
+    const decision = decide(event, eventAccount, subscription.id, subscription.status, profile, identifiedBy);
+    if (decision === 'ignore') return ignored(event, eventAccount, subscription.id, profile);
+    if (decision === 'reconcile') return reconcileByEmail(userId, email, profile);
     return {
       kind: 'sync_subscription',
       userId,

@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import {
   checkoutEventStatus,
+  hasLinkedLifetime,
   hasStripeAccess,
   isActiveAdminGrant,
   isResourceMissing,
@@ -276,53 +277,43 @@ describe('verifyWithEitherSecret (real Stripe signatures)', () => {
   });
 });
 
-describe('R1: access-only findings never beat a linked one', () => {
-  const aeByEmail = (f: Partial<AccountFindings>): AccountFindings => ({
-    ...nothing('ae'),
+describe('F3: access-only findings never beat a linked one', () => {
+  const frLeftover = (f: Partial<AccountFindings>): AccountFindings => ({
+    ...nothing('fr'),
     subscriptionLink: 'access_only',
     lifetimeLink: 'access_only',
     ...f,
   });
 
-  it('a live FR sub wins over an AE sub matched by email only', () => {
+  it('a linked AE sub wins over a leftover FR sub of an AE member', () => {
     expect(
       pickActiveAcrossAccounts(
-        [{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ activeSubscriptionId: 'sub_ae' })],
+        [frLeftover({ activeSubscriptionId: 'sub_fr' }), { ...nothing('ae'), activeSubscriptionId: 'sub_ae' }],
         null
       )
-    ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
+    ).toEqual({ kind: 'subscription', account: 'ae', subscriptionId: 'sub_ae' });
   });
 
-  it('a live FR sub wins over an AE lifetime matched by email only', () => {
-    expect(
-      pickActiveAcrossAccounts(
-        [{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ hasLifetime: true })],
-        null
-      )
-    ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
-  });
-
-  it('an access-only finding grants access without linking', () => {
-    expect(pickActiveAcrossAccounts([nothing('fr'), aeByEmail({ activeSubscriptionId: 'sub_ae' })], null)).toEqual({
+  it('a leftover FR sub grants access without linking', () => {
+    expect(pickActiveAcrossAccounts([nothing('ae'), frLeftover({ activeSubscriptionId: 'sub_fr' })], null)).toEqual({
       kind: 'subscription',
-      account: 'ae',
-      subscriptionId: 'sub_ae',
+      account: 'fr',
+      subscriptionId: 'sub_fr',
       accessOnly: true,
     });
   });
 
-  it('an AE lifetime matched by email only grants access without linking', () => {
-    expect(pickActiveAcrossAccounts([nothing('fr'), aeByEmail({ hasLifetime: true })], null)).toEqual({
+  it('a leftover FR lifetime grants access without linking', () => {
+    expect(pickActiveAcrossAccounts([nothing('ae'), frLeftover({ hasLifetime: true })], null)).toEqual({
       kind: 'lifetime',
-      account: 'ae',
+      account: 'fr',
       accessOnly: true,
     });
   });
 
   it.each([
-    [[{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, aeByEmail({ activeSubscriptionId: 'sub_ae', hasLifetime: true })]],
-    [[aeByEmail({ activeSubscriptionId: 'sub_ae' }), { ...nothing('fr'), hasLifetime: true }]],
-    [[aeByEmail({ hasLifetime: true }), { ...nothing('fr'), activeSubscriptionId: 'sub_fr' }]],
+    [[{ ...nothing('ae'), activeSubscriptionId: 'sub_ae' }, frLeftover({ activeSubscriptionId: 'sub_fr', hasLifetime: true })]],
+    [[frLeftover({ activeSubscriptionId: 'sub_fr' }), { ...nothing('ae'), hasLifetime: true }]],
   ])('property: a linked finding is always picked over an access-only one: %j', (findings) => {
     const choice = pickActiveAcrossAccounts(findings, null);
     expect(choice.kind === 'subscription' || choice.kind === 'lifetime').toBe(true);
@@ -330,7 +321,7 @@ describe('R1: access-only findings never beat a linked one', () => {
   });
 });
 
-describe('N1: a refused UAE subscription never grants access', () => {
+describe('rule 2: a refused UAE object never grants access', () => {
   const refusedAe = (f: Partial<AccountFindings> = {}): AccountFindings => ({
     ...nothing('ae'),
     activeSubscriptionId: 'sub_ae',
@@ -338,7 +329,7 @@ describe('N1: a refused UAE subscription never grants access', () => {
     ...f,
   });
 
-  it('a lapsed FR member with only an unproven UAE subscription gets nothing', () => {
+  it('a refused UAE subscription alone grants nothing', () => {
     expect(pickActiveAcrossAccounts([nothing('fr'), refusedAe()], null)).toEqual({ kind: 'wipe' });
   });
 
@@ -354,20 +345,31 @@ describe('N1: a refused UAE subscription never grants access', () => {
     ).toEqual({ kind: 'subscription', account: 'fr', subscriptionId: 'sub_fr' });
   });
 
+  it('a refused UAE lifetime grants nothing and does not stop the subscription search', () => {
+    const refusedLifetime: AccountFindings = { ...nothing('ae'), hasLifetime: true, lifetimeLink: 'refused' };
+    expect(hasStripeAccess([nothing('fr'), refusedLifetime])).toBe(false);
+    expect(hasLinkedLifetime([nothing('fr'), refusedLifetime])).toBe(false);
+    expect(pickActiveAcrossAccounts([{ ...nothing('fr'), activeSubscriptionId: 'sub_fr' }, refusedLifetime], null)).toEqual({
+      kind: 'subscription',
+      account: 'fr',
+      subscriptionId: 'sub_fr',
+    });
+  });
+
   const links = [undefined, 'link', 'access_only', 'refused'] as const;
   const cases = links.flatMap((fr) =>
     links.flatMap((ae) =>
-      [true, false].map((aeLifetime) => [
+      links.map((aeLifetime) => [
         { ...nothing('fr'), activeSubscriptionId: 'sub_fr', subscriptionLink: fr },
-        { ...nothing('ae'), activeSubscriptionId: 'sub_ae', subscriptionLink: ae, hasLifetime: aeLifetime, lifetimeLink: 'access_only' as const },
+        { ...nothing('ae'), activeSubscriptionId: 'sub_ae', subscriptionLink: ae, hasLifetime: true, lifetimeLink: aeLifetime },
       ])
     )
   );
 
-  it.each(cases)('property: never picks a refused subscription (%j)', (...findings) => {
+  it.each(cases)('property: never picks a refused subscription or lifetime (%j)', (...findings) => {
     const choice = pickActiveAcrossAccounts(findings as AccountFindings[], null);
-    if (choice.kind !== 'subscription') return;
+    if (choice.kind !== 'subscription' && choice.kind !== 'lifetime') return;
     const picked = (findings as AccountFindings[]).find((f) => f.account === choice.account)!;
-    expect(picked.subscriptionLink).not.toBe('refused');
+    expect(choice.kind === 'lifetime' ? picked.lifetimeLink : picked.subscriptionLink).not.toBe('refused');
   });
 });

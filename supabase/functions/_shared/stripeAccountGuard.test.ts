@@ -371,14 +371,18 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
     }
   );
 
-  it.each(['expired', 'none', null])(
-    'R1/R2: a lapsed FR member (%s) whose FR sub may still bill is not moved by an email match',
+  it('a member whose FR sub may still bill (past_due/unpaid shows as expired) is not moved by an email match', () => {
+    expect(aeCreated('email', 'expired')).toBe('ignore');
+  });
+
+  it.each(['none', null])(
+    'a lapsed FR member (%s) with a stored sub id is left to reconcile, which checks every account',
     (status) => {
-      expect(aeCreated('email', status)).toBe('ignore');
+      expect(aeCreated('email', status)).toBe('reconcile');
     }
   );
 
-  it('R2: a member with a stored FR customer but no sub is not moved by an email match', () => {
+  it('a lapsed member with a stored FR customer but no sub is left to reconcile', () => {
     expect(
       decideSubscriptionEvent({
         eventAccount: 'ae',
@@ -388,10 +392,10 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
         identifiedBy: 'email',
         profile: frProfile({ subscription_status: 'none', stripe_subscription_id: null, stripe_customer_id: 'cus_FR' }),
       })
-    ).toBe('ignore');
+    ).toBe('reconcile');
   });
 
-  it('an AE member matched by email only is not relinked to another AE sub', () => {
+  it('an AE member with a live AE sub matched by email is not relinked to another AE sub', () => {
     expect(
       decideSubscriptionEvent({
         eventAccount: 'ae',
@@ -399,29 +403,35 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
         eventSubId: 'sub_ae_2',
         eventSubStatus: 'active',
         identifiedBy: 'email',
-        profile: aeProfile({ subscription_status: 'none', stripe_customer_id: 'cus_AE' }),
+        profile: aeProfile({ subscription_status: 'active', stripe_customer_id: 'cus_AE' }),
       })
     ).toBe('ignore');
   });
 
+  const aeEmailCases = combinations
+    .filter((c) => c.eventAccount === 'ae')
+    .flatMap((c) => [null, 'cus_x'].map((cus) => ({ ...c, profile: { ...c.profile, stripe_customer_id: cus } })));
+
   it.each(
-    combinations
-      .filter((c) => c.eventAccount === 'ae')
-      .flatMap((c) => [null, 'cus_x'].map((cus) => ({ ...c, profile: { ...c.profile, stripe_customer_id: cus } })))
-      .filter((c) => c.profile.stripe_customer_id !== null || c.profile.stripe_subscription_id !== null)
-  )('property: an email-only AE match never touches a profile with a Stripe footprint: %j', (input) => {
+    aeEmailCases.filter(
+      (c) =>
+        c.profile.stripe_subscription_id !== null &&
+        ['active', 'trial', 'expired'].includes(c.profile.subscription_status ?? '')
+    )
+  )('property: an email-only AE match never writes while the profile shows a live sub: %j', (input) => {
     expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe('ignore');
   });
 
   it.each(
-    combinations.filter(
+    aeEmailCases.filter(
       (c) =>
-        c.eventAccount === 'ae' &&
-        c.profile.stripe_account === 'fr' &&
-        (c.profile.subscription_status === 'active' || c.profile.subscription_status === 'trial')
+        c.profile.stripe_customer_id !== null ||
+        c.profile.stripe_subscription_id !== null ||
+        c.profile.subscription_status === 'active' ||
+        c.profile.subscription_status === 'trial'
     )
-  )('property: an email-only match never switches an active FR member: %j', (input) => {
-    expect(decideSubscriptionEvent({ ...input, identifiedBy: 'email' })).toBe('ignore');
+  )('property: an email-only AE match never writes by itself on a profile with a Stripe footprint: %j', (input) => {
+    expect(['ignore', 'reconcile']).toContain(decideSubscriptionEvent({ ...input, identifiedBy: 'email' }));
   });
 
   it.each(combinations.filter((c) => c.eventAccount === 'fr'))(

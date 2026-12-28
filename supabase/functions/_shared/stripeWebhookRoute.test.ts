@@ -219,34 +219,76 @@ describe('R2: an email match on AE never stores a customer id', () => {
     return { looked, member, calls };
   }
 
-  it('after an ignored email-identified AE event, a later AE update for the same customer is still ignored', async () => {
+  it('an email-identified AE event on a member with access goes to reconcile without storing the customer', async () => {
     const { looked, member, calls } = store({
       ...profile({ stripe_subscription_id: null, subscription_status: 'active' }),
       stripe_customer_id: null,
     });
-    const created = await routeStripeEvent(
-      subEvent('customer.subscription.created', { id: 'sub_ae', customer: 'cus_AE' }),
-      'ae',
-      looked
-    );
-    expect(created.kind).toBe('ignore');
-    const updated = await routeStripeEvent(
-      subEvent('customer.subscription.updated', { id: 'sub_ae', customer: 'cus_AE' }),
-      'ae',
-      looked
-    );
-    expect(updated.kind).toBe('ignore');
+    for (const type of ['customer.subscription.created', 'customer.subscription.updated']) {
+      const route = await routeStripeEvent(subEvent(type, { id: 'sub_ae', customer: 'cus_AE' }), 'ae', looked);
+      expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
+    }
     expect(member.stripe_customer_id).toBeNull();
     expect(calls.every((args) => args[1] == null)).toBe(true);
   });
 
-  it('a lapsed FR member with an FR customer is not moved by an AE payment link bought with her email', async () => {
+  it('a member whose FR sub may still bill (expired = past_due/unpaid) is ignored', async () => {
     const { looked } = store({
       ...profile({ stripe_subscription_id: 'sub_fr', subscription_status: 'expired' }),
       stripe_customer_id: 'cus_FR',
     });
     const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE' }), 'ae', looked);
     expect(route.kind).toBe('ignore');
+  });
+
+  it('rule 2: a lapsed FR member buying the UAE payment link with her email goes to reconcile, which links her', async () => {
+    const { looked, member } = store({
+      ...profile({ stripe_subscription_id: null, subscription_status: 'none' }),
+      stripe_customer_id: 'cus_FR',
+    });
+    const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE2', subscription: 'sub_AE' }), 'ae', looked);
+    expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
+    expect(member.stripe_customer_id).toBe('cus_FR');
+  });
+
+  it('rule 2: a member with a live FR sub buying UAE by email is ignored, nothing to write', async () => {
+    const { looked, member } = store({
+      ...profile({ stripe_subscription_id: 'sub_fr', subscription_status: 'active' }),
+      stripe_customer_id: 'cus_FR',
+    });
+    for (const event of [
+      checkoutEvent({ customer: 'cus_AE2', subscription: 'sub_AE' }),
+      checkoutEvent({ mode: 'payment', subscription: null, customer: 'cus_AE2' }),
+      subEvent('customer.subscription.created', { id: 'sub_AE', customer: 'cus_AE2' }),
+      subEvent('customer.subscription.updated', { id: 'sub_AE', customer: 'cus_AE2' }),
+    ]) {
+      expect((await routeStripeEvent(event, 'ae', looked)).kind).toBe('ignore');
+    }
+    expect(member.stripe_customer_id).toBe('cus_FR');
+  });
+
+  const footprints: Array<Partial<WebhookProfile> & { stripe_customer_id: string | null }> = [
+    { stripe_subscription_id: 'sub_fr', subscription_status: 'active', stripe_customer_id: 'cus_FR' },
+    { stripe_subscription_id: 'sub_fr', subscription_status: 'trial', stripe_customer_id: null },
+    { stripe_subscription_id: 'sub_fr', subscription_status: 'expired', stripe_customer_id: 'cus_FR' },
+    { stripe_subscription_id: 'sub_fr', subscription_status: 'none', stripe_customer_id: 'cus_FR' },
+    { stripe_subscription_id: null, subscription_status: 'none', stripe_customer_id: 'cus_FR' },
+    { stripe_subscription_id: null, subscription_status: 'active', stripe_customer_id: null },
+    { stripe_account: 'ae', stripe_subscription_id: 'sub_ae', subscription_status: 'active', stripe_customer_id: 'cus_AE' },
+  ];
+  it.each(footprints)('property: an email-matched UAE event never routes a direct write for %j', async (overrides) => {
+    const { looked } = store({ ...profile(), ...overrides } as WebhookProfile & { stripe_customer_id: string | null });
+    for (const event of [
+      checkoutEvent({ customer: 'cus_AE2', subscription: 'sub_AE' }),
+      checkoutEvent({ mode: 'payment', subscription: null, customer: 'cus_AE2' }),
+      subEvent('customer.subscription.created', { id: 'sub_AE', customer: 'cus_AE2' }),
+    ]) {
+      const route = await routeStripeEvent(event, 'ae', looked);
+      expect(['ignore', 'reconcile']).toContain(route.kind);
+      if (route.kind === 'reconcile') expect(route.customerId).toBeNull();
+      const live = overrides.stripe_subscription_id && ['active', 'trial', 'expired'].includes(overrides.subscription_status ?? '');
+      if (live) expect(route.kind).toBe('ignore');
+    }
   });
 
   it('an email match whose stored customer is the event customer counts as the same member', async () => {
@@ -284,13 +326,13 @@ describe('N2: a client_reference_id set on a UAE payment link proves nothing', (
     expect(route.kind).toBe('ignore');
   });
 
-  it('a UAE subscription session carrying only her user id is ignored for a lapsed member with a customer', async () => {
+  it('a UAE subscription session carrying only her user id is left to reconcile for a lapsed member with a customer', async () => {
     const route = await routeStripeEvent(
       checkoutEvent({ customer: 'cus_buyer', client_reference_id: 'user_1' }),
       'ae',
       lookups({ byId: victim({ stripe_subscription_id: null, subscription_status: 'none' }) })
     );
-    expect(route.kind).toBe('ignore');
+    expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
   });
 
   it('client_reference_id with the same customer still counts as the same member', async () => {

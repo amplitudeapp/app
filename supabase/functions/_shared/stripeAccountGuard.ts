@@ -9,7 +9,8 @@ export type SubscriptionEventType =
   | 'customer.subscription.deleted'
   | 'invoice.payment_failed';
 
-export type GuardDecision = 'apply' | 'apply_and_switch_to_ae' | 'ignore';
+/** 'reconcile': only a reconcile across both accounts can tell whether the member has a live subscription. */
+export type GuardDecision = 'apply' | 'apply_and_switch_to_ae' | 'ignore' | 'reconcile';
 
 export type GuardProfile = {
   stripe_account: StripeAccount | string | null;
@@ -46,6 +47,11 @@ function isActiveProfileStatus(status: string | null): boolean {
   return status === 'active' || status === 'trial';
 }
 
+/** A stored subscription that may still bill: active, trial, or past_due/unpaid (stored as 'expired'). */
+function showsLiveSubscription(profile: GuardProfile | null): boolean {
+  return Boolean(profile?.stripe_subscription_id) && ['active', 'trial', 'expired'].includes(profile?.subscription_status ?? '');
+}
+
 /** A profile that already has a Stripe customer, a subscription or access has something an email must not take over. */
 function hasSomethingToProtect(profile: GuardProfile | null): boolean {
   return Boolean(
@@ -64,9 +70,10 @@ export function decideSubscriptionEvent(input: GuardInput): GuardDecision {
 
   if (input.eventAccount === 'fr' && profileAccount === 'ae') return 'ignore';
 
-  // Only a brand-new member may be found by email on AE: anyone else needs the same customer or metadata.
-  if (input.eventAccount === 'ae' && input.identifiedBy === 'email' && hasSomethingToProtect(input.profile)) {
-    return 'ignore';
+  // An email match on AE links only a member with no live subscription: the profile shows some, reconcile checks the rest.
+  if (input.eventAccount === 'ae' && input.identifiedBy === 'email') {
+    if (showsLiveSubscription(input.profile)) return 'ignore';
+    if (hasSomethingToProtect(input.profile)) return 'reconcile';
   }
 
   if (input.eventAccount === 'ae' && profileAccount === 'fr') {
@@ -157,30 +164,29 @@ export function isSameMember(input: SameMemberInput): boolean {
 }
 
 /**
- * An AE member keeps access from a leftover FR subscription but is never linked back to it,
- * and an AE object without proof it is the same member only grants access.
+ * An AE member keeps access from a leftover FR subscription but is never linked back to it;
+ * a UAE object that may not be linked is refused and grants nothing.
  */
 export function subscriptionLinkFor(
   profileAccount: unknown,
   subscriptionAccount: StripeAccount,
-  provenSameMember = true
+  linkable = true
 ): StripeLink {
   if (asStripeAccount(profileAccount) === 'ae' && subscriptionAccount === 'fr') return 'access_only';
-  if (subscriptionAccount === 'ae' && !provenSameMember) return 'access_only';
+  if (subscriptionAccount === 'ae' && !linkable) return 'refused';
   return 'link';
 }
 
-/**
- * A live UAE subscription without proof is refused, not access-only: access with no
- * stored trace of the subscription leaves a bill that neither the portal nor a revoke can stop.
- */
-export function recurringLinkFor(
-  profileAccount: unknown,
-  subscriptionAccount: StripeAccount,
-  provenSameMember: boolean
-): StripeLink {
-  if (subscriptionAccount === 'ae' && !provenSameMember) return 'refused';
-  return subscriptionLinkFor(profileAccount, subscriptionAccount, provenSameMember);
+const LIVE_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due', 'unpaid'];
+
+/** A subscription in one of these states may still bill the member. */
+export function isLiveSubscriptionStatus(status: string | null | undefined): boolean {
+  return LIVE_SUBSCRIPTION_STATUSES.includes(status ?? '');
+}
+
+/** An email-matched UAE object links a member only if no other live subscription exists on any account. */
+export function emailMatchMayLink(liveSubscriptionIds: string[], candidateSubscriptionId: string | null): boolean {
+  return liveSubscriptionIds.every((id) => id === candidateSubscriptionId);
 }
 
 /** Migration is one-way: the column is only ever written to move a member to AE. */
@@ -216,24 +222,28 @@ function grantingSubscriptionId(finding: AccountFindings): string | null {
   return finding.subscriptionLink === 'refused' ? null : finding.activeSubscriptionId;
 }
 
+function grantsLifetime(finding: AccountFindings): boolean {
+  return finding.hasLifetime && finding.lifetimeLink !== 'refused';
+}
+
 export function hasStripeAccess(findings: AccountFindings[]): boolean {
-  return findings.some((f) => f.hasLifetime || grantingSubscriptionId(f));
+  return findings.some((f) => grantsLifetime(f) || grantingSubscriptionId(f));
 }
 
 export function hasLinkedLifetime(findings: AccountFindings[]): boolean {
-  return findings.some((f) => f.hasLifetime && f.lifetimeLink !== 'access_only');
+  return findings.some((f) => grantsLifetime(f) && f.lifetimeLink !== 'access_only');
 }
 
 /**
  * Linked findings first (lifetime, then a live subscription), then access-only ones,
- * then what the database grants; wipe last. A refused subscription grants nothing.
+ * then what the database grants; wipe last. A refused finding grants nothing.
  */
 export function pickActiveAcrossAccounts(findings: AccountFindings[], dbAccess: DbAccess): ReconcileChoice {
   const ordered = byPreference(findings);
 
   for (const linked of [true, false]) {
     const extra = linked ? {} : { accessOnly: true as const };
-    const lifetime = ordered.find((f) => f.hasLifetime && (f.lifetimeLink !== 'access_only') === linked);
+    const lifetime = ordered.find((f) => grantsLifetime(f) && (f.lifetimeLink !== 'access_only') === linked);
     if (lifetime) return { kind: 'lifetime', account: lifetime.account, ...extra };
 
     const subscribed = ordered.find(
