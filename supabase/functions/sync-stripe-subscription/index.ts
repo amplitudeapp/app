@@ -9,9 +9,10 @@ import {
   reconcileProfileSubscription,
   resolveStripeCustomerId,
   stripeCorsHeaders,
+  type StripeClients,
 } from '../_shared/stripeSubscription.ts';
 import { isPremiumProfile } from '../_shared/stripeUser.ts';
-import { asStripeAccount, isResourceMissing } from '../_shared/stripeAccountGuard.ts';
+import { configuredAccounts, isResourceMissing, syncAccountFor } from '../_shared/stripeAccountGuard.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -76,13 +77,22 @@ Deno.serve(async (req) => {
 
   const profilePremium = profile ? isPremiumProfile(profile) : false;
 
-  const clients = await getAllStripeClients(supabase, encryptionKey);
-  const profileAccount = asStripeAccount(profile?.stripe_account);
-  const account = clients[profileAccount] ? profileAccount : 'fr';
-  const stripe = clients[account];
-  if (!stripe) {
+  let clients: StripeClients;
+  try {
+    clients = await getAllStripeClients(supabase, encryptionKey);
+  } catch (error) {
+    console.error('[sync-stripe-subscription]', error);
+    return new Response(JSON.stringify({ error: 'Stripe temporarily unavailable' }), {
+      status: 503,
+      headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  const account = syncAccountFor(profile?.stripe_account, configuredAccounts(clients));
+  const stripe = account ? clients[account] : undefined;
+  if (!account || !stripe) {
+    console.error('[sync-stripe-subscription] no Stripe client for account', profile?.stripe_account ?? 'fr');
     return new Response(JSON.stringify({ error: 'Stripe not configured' }), {
-      status: 500,
+      status: 503,
       headers: { ...stripeCorsHeaders, 'Content-Type': 'application/json' },
     });
   }
