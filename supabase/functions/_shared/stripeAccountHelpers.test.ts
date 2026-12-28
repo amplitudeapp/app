@@ -6,7 +6,6 @@ import {
   hasStripeAccess,
   isActiveAdminGrant,
   isResourceMissing,
-  nextCustomerId,
   normalisedMonthlyPrice,
   pickActiveAcrossAccounts,
   portalAccountFor,
@@ -145,25 +144,6 @@ describe('stripeAccountPatch', () => {
 
   it('never moves a member back to fr', () => {
     expect(stripeAccountPatch('fr')).toEqual({});
-  });
-});
-
-describe('nextCustomerId', () => {
-  it('fills an empty customer id', () => {
-    expect(nextCustomerId(null, 'cus_new')).toBe('cus_new');
-  });
-
-  it('keeps writing the same customer id', () => {
-    expect(nextCustomerId('cus_same', 'cus_same')).toBe('cus_same');
-  });
-
-  it('R7: never overwrites another customer id', () => {
-    expect(nextCustomerId('cus_old', 'cus_other')).toBeNull();
-  });
-
-  it('writes nothing without an incoming customer id', () => {
-    expect(nextCustomerId('cus_old', null)).toBeNull();
-    expect(nextCustomerId(null, undefined)).toBeNull();
   });
 });
 

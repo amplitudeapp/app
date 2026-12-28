@@ -282,13 +282,6 @@ export function normalisedMonthlyPrice(
   return Math.round(unitAmount / months) / 100;
 }
 
-/** Returns the customer id to write, or null to leave the stored one alone. */
-export function nextCustomerId(existing: string | null | undefined, incoming: string | null | undefined): string | null {
-  if (!incoming) return null;
-  if (existing && existing !== incoming) return null;
-  return incoming;
-}
-
 export function isResourceMissing(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const e = error as { code?: unknown; raw?: { code?: unknown } };
