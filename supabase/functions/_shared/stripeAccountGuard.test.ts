@@ -356,7 +356,7 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
   });
 
   it.each(['expired', 'none', null])(
-    'a new member with no Stripe footprint (%s) who buys on AE by email switches',
+    'F2: a member with no Stripe footprint (%s) who buys on AE by email is left to reconcile, which checks every account',
     (status) => {
       expect(
         decideSubscriptionEvent({
@@ -367,7 +367,7 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
           identifiedBy: 'email',
           profile: frProfile({ subscription_status: status, stripe_subscription_id: null, stripe_customer_id: null }),
         })
-      ).toBe('apply_and_switch_to_ae');
+      ).toBe('reconcile');
     }
   );
 
@@ -431,6 +431,10 @@ describe('SEC-1: an email typed at an AE checkout cannot move a paying FR member
         c.profile.subscription_status === 'trial'
     )
   )('property: an email-only AE match never writes by itself on a profile with a Stripe footprint: %j', (input) => {
+    expect(['ignore', 'reconcile']).toContain(decideSubscriptionEvent({ ...input, identifiedBy: 'email' }));
+  });
+
+  it.each(aeEmailCases)('property (rule 2): an email-only AE match never writes by itself, footprint or not: %j', (input) => {
     expect(['ignore', 'reconcile']).toContain(decideSubscriptionEvent({ ...input, identifiedBy: 'email' }));
   });
 

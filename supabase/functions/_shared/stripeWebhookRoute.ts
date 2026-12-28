@@ -7,6 +7,7 @@ import {
   type GuardProfile,
   invoiceSubscriptionId,
   type InvoiceLike,
+  type ReconcileCandidate,
   type StripeAccount,
   type SubscriptionEventType,
 } from './stripeAccountGuard.ts';
@@ -63,8 +64,8 @@ export type WebhookRoute =
       notifyAdmin: boolean;
     }
   | { kind: 'sync_lifetime'; userId: string; customerId: string | null; account: StripeAccount; session: CheckoutSessionLike }
-  /** customerId is null for an email match: reconcile writes the customer only once it links her. */
-  | { kind: 'reconcile'; userId: string; customerId: string | null; email: string | null };
+  /** customerId is null for an email match: reconcile writes the candidate only once it links her. */
+  | { kind: 'reconcile'; userId: string; customerId: string | null; email: string | null; candidate?: ReconcileCandidate };
 
 function refId(ref: Ref): string | null {
   if (!ref) return null;
@@ -137,9 +138,20 @@ function isIgnored(...args: Parameters<typeof decide>): boolean {
   return decide(...args) === 'ignore';
 }
 
-/** Rule 2: an email match the profile cannot settle is left to reconcile, with no customer to write. */
-function reconcileByEmail(userId: string, email: string | null, profile: WebhookProfile | null): WebhookRoute {
-  return { kind: 'reconcile', userId, customerId: null, email: email ?? profile?.email ?? null };
+/**
+ * Rule 2: an email match the profile cannot settle is left to reconcile, with no customer to write.
+ * Only a real email match hands over the event's customer; a client_reference_id proves nothing.
+ */
+function reconcileByEmail(
+  userId: string,
+  email: string | null,
+  profile: WebhookProfile | null,
+  account: StripeAccount,
+  customerId: string | null,
+  notifyAdmin: boolean
+): WebhookRoute {
+  const route = { kind: 'reconcile' as const, userId, customerId: null, email: email ?? profile?.email ?? null };
+  return email && customerId ? { ...route, candidate: { account, customerId, notifyAdmin } } : route;
 }
 
 /** Which member an event is about, what the guard decides, and what to write. */
@@ -168,7 +180,7 @@ export async function routeStripeEvent(
       const identifiedBy = provenBy(claimedBy, profile, customerId);
       const decision = decide(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy);
       if (decision === 'ignore') return ignored(event, eventAccount, subscriptionId, profile);
-      if (decision === 'reconcile') return reconcileByEmail(userId, checkoutEmail, profile);
+      if (decision === 'reconcile') return reconcileByEmail(userId, checkoutEmail, profile, eventAccount, customerId, true);
       if (subscriptionId) {
         return { kind: 'sync_subscription', userId, subscriptionId, customerId, account: eventAccount, notifyAdmin: true };
       }
@@ -220,7 +232,9 @@ export async function routeStripeEvent(
     identifiedBy = provenBy(identifiedBy, profile, customerId);
     const decision = decide(event, eventAccount, subscription.id, subscription.status, profile, identifiedBy);
     if (decision === 'ignore') return ignored(event, eventAccount, subscription.id, profile);
-    if (decision === 'reconcile') return reconcileByEmail(userId, email, profile);
+    if (decision === 'reconcile') {
+      return reconcileByEmail(userId, email, profile, eventAccount, customerId, event.type === 'customer.subscription.created');
+    }
     return {
       kind: 'sync_subscription',
       userId,

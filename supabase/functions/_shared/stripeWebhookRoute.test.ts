@@ -179,14 +179,20 @@ describe('AE events', () => {
     expect(route.kind).toBe('ignore');
   });
 
-  it('a new buyer on the AE payment link is activated', async () => {
+  it('F2: a new buyer on the AE payment link goes to reconcile, which checks every account before linking her', async () => {
     const newcomer = profile({ stripe_subscription_id: null, subscription_status: 'none' });
     const route = await routeStripeEvent(
       checkoutEvent({ customer: 'cus_new' }),
       'ae',
       lookups({ emailUser: newcomer, checkoutEmail: 'm@test.local' })
     );
-    expect(route).toMatchObject({ kind: 'sync_subscription', userId: 'user_1', subscriptionId: 'sub_ae', account: 'ae' });
+    expect(route).toEqual({
+      kind: 'reconcile',
+      userId: 'user_1',
+      customerId: null,
+      email: 'm@test.local',
+      candidate: { account: 'ae', customerId: 'cus_new', notifyAdmin: true },
+    });
   });
 
   it.each(['fr', 'ae'] as StripeAccount[])('the route always carries the account that sent the event (%s)', async (account) => {
@@ -226,7 +232,13 @@ describe('R2: an email match on AE never stores a customer id', () => {
     });
     for (const type of ['customer.subscription.created', 'customer.subscription.updated']) {
       const route = await routeStripeEvent(subEvent(type, { id: 'sub_ae', customer: 'cus_AE' }), 'ae', looked);
-      expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
+      expect(route).toEqual({
+        kind: 'reconcile',
+        userId: 'user_1',
+        customerId: null,
+        email: 'm@test.local',
+        candidate: { account: 'ae', customerId: 'cus_AE', notifyAdmin: type === 'customer.subscription.created' },
+      });
     }
     expect(member.stripe_customer_id).toBeNull();
     expect(calls.every((args) => args[1] == null)).toBe(true);
@@ -247,7 +259,13 @@ describe('R2: an email match on AE never stores a customer id', () => {
       stripe_customer_id: 'cus_FR',
     });
     const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE2', subscription: 'sub_AE' }), 'ae', looked);
-    expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
+    expect(route).toEqual({
+      kind: 'reconcile',
+      userId: 'user_1',
+      customerId: null,
+      email: 'm@test.local',
+      candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: true },
+    });
     expect(member.stripe_customer_id).toBe('cus_FR');
   });
 
@@ -300,13 +318,14 @@ describe('R2: an email match on AE never stores a customer id', () => {
     expect(route).toMatchObject({ kind: 'sync_subscription', subscriptionId: 'sub_ae', account: 'ae' });
   });
 
-  it('a new buyer on the AE payment link is still activated and gets the AE customer', async () => {
-    const { looked } = store({
+  it('F2: a new buyer on the AE payment link hands her AE customer to reconcile as a read-only candidate', async () => {
+    const { looked, member } = store({
       ...profile({ stripe_subscription_id: null, subscription_status: 'none' }),
       stripe_customer_id: null,
     });
     const route = await routeStripeEvent(checkoutEvent({ customer: 'cus_AE' }), 'ae', looked);
-    expect(route).toMatchObject({ kind: 'sync_subscription', customerId: 'cus_AE', account: 'ae' });
+    expect(route).toMatchObject({ kind: 'reconcile', customerId: null, candidate: { account: 'ae', customerId: 'cus_AE' } });
+    expect(member.stripe_customer_id).toBeNull();
   });
 });
 
@@ -333,6 +352,7 @@ describe('N2: a client_reference_id set on a UAE payment link proves nothing', (
       lookups({ byId: victim({ stripe_subscription_id: null, subscription_status: 'none' }) })
     );
     expect(route).toEqual({ kind: 'reconcile', userId: 'user_1', customerId: null, email: 'm@test.local' });
+    expect(route).not.toHaveProperty('candidate');
   });
 
   it('client_reference_id with the same customer still counts as the same member', async () => {
@@ -353,12 +373,13 @@ describe('N2: a client_reference_id set on a UAE payment link proves nothing', (
     expect(route).toMatchObject({ kind: 'sync_subscription', account: 'ae' });
   });
 
-  it('a brand-new member found by client_reference_id on AE is still activated', async () => {
+  it('F2: a brand-new member found by client_reference_id on AE is left to reconcile, without the buyer as candidate', async () => {
     const route = await routeStripeEvent(
       checkoutEvent({ customer: 'cus_AE', client_reference_id: 'user_1' }),
       'ae',
       lookups({ byId: victim({ stripe_customer_id: null, stripe_subscription_id: null, subscription_status: 'none' }) })
     );
-    expect(route).toMatchObject({ kind: 'sync_subscription', account: 'ae' });
+    expect(route).toMatchObject({ kind: 'reconcile', customerId: null });
+    expect(route).not.toHaveProperty('candidate');
   });
 });

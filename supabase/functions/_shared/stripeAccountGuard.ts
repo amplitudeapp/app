@@ -52,13 +52,6 @@ function showsLiveSubscription(profile: GuardProfile | null): boolean {
   return Boolean(profile?.stripe_subscription_id) && ['active', 'trial', 'expired'].includes(profile?.subscription_status ?? '');
 }
 
-/** A profile that already has a Stripe customer, a subscription or access has something an email must not take over. */
-function hasSomethingToProtect(profile: GuardProfile | null): boolean {
-  return Boolean(
-    profile?.stripe_customer_id || profile?.stripe_subscription_id || isActiveProfileStatus(profile?.subscription_status ?? null)
-  );
-}
-
 /**
  * Migration is one-way FR -> AE: an FR event never touches an AE member, and an
  * AE event only takes over an FR member when it carries a live subscription.
@@ -70,10 +63,9 @@ export function decideSubscriptionEvent(input: GuardInput): GuardDecision {
 
   if (input.eventAccount === 'fr' && profileAccount === 'ae') return 'ignore';
 
-  // An email match on AE links only a member with no live subscription: the profile shows some, reconcile checks the rest.
+  // An email match on AE links only a member with no live subscription: the profile shows some, reconcile checks every account.
   if (input.eventAccount === 'ae' && input.identifiedBy === 'email') {
-    if (showsLiveSubscription(input.profile)) return 'ignore';
-    if (hasSomethingToProtect(input.profile)) return 'reconcile';
+    return showsLiveSubscription(input.profile) ? 'ignore' : 'reconcile';
   }
 
   if (input.eventAccount === 'ae' && profileAccount === 'fr') {
@@ -149,6 +141,12 @@ export function syncAccountFor(profileAccount: unknown, configured: StripeAccoun
 }
 
 export type StripeLink = 'link' | 'access_only' | 'refused';
+
+/**
+ * The customer of an email-matched event: reconcile reads it, since Stripe's email filter is
+ * case-sensitive, and writes it only once rule 2 allows the link.
+ */
+export type ReconcileCandidate = { account: StripeAccount; customerId: string; notifyAdmin: boolean };
 
 export type SameMemberInput = {
   userId: string;

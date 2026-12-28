@@ -20,6 +20,7 @@ import {
   isResourceMissing,
   normalisedMonthlyPrice,
   pickActiveAcrossAccounts,
+  type ReconcileCandidate,
   STRIPE_ACCOUNTS_BY_PREFERENCE,
   type StripeAccount,
   stripeAccountPatch,
@@ -214,9 +215,16 @@ async function orNothingOnAccount<T>(lookup: Promise<T>, fallback: T): Promise<T
   }
 }
 
-async function customerIdsByEmail(stripe: Stripe, email: string): Promise<string[]> {
+/** Stripe's email filter is case-sensitive; search is not, but may lag a new customer by a minute. */
+async function customerIdsByEmail(stripe: Stripe, email: string, caseInsensitive = false): Promise<string[]> {
   const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
-  return customers.data.map((customer: Stripe.Customer) => customer.id);
+  const ids = customers.data.map((customer: Stripe.Customer) => customer.id);
+  if (caseInsensitive) {
+    const quoted = email.trim().replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const found = await stripe.customers.search({ query: `email:'${quoted}'`, limit: 10 });
+    for (const customer of found.data) if (!ids.includes(customer.id)) ids.push(customer.id);
+  }
+  return ids;
 }
 
 /**
@@ -229,7 +237,7 @@ async function findSubscriptionOnAccount(
   stripe: Stripe,
   account: StripeAccount,
   customerId: string | null,
-  email?: string | null
+  fallbackCustomerIds: () => Promise<string[]>
 ): Promise<{ customerId: string | null; subscription: Stripe.Subscription | null }> {
   if (customerId) {
     const subscription = await orNothingOnAccount(
@@ -240,9 +248,7 @@ async function findSubscriptionOnAccount(
       return { customerId, subscription: subscription.found };
     }
   }
-  if (!email) return { customerId: null, subscription: null };
-
-  const customerIds = await customerIdsByEmail(stripe, email);
+  const customerIds = await fallbackCustomerIds();
   for (const id of customerIds) {
     const subscription = await orNothingOnAccount(findPremiumSubscription(stripe, id), null);
     if (subscription) return { customerId: id, subscription };
@@ -255,18 +261,20 @@ function customerIdOf(ref: string | { id: string } | null | undefined): string |
   return typeof ref === 'string' ? ref : ref.id ?? null;
 }
 
-/** Every subscription that may still bill the member, on every account, by stored customer and email. */
+/** Every subscription that may still bill the member, on every account, by stored customer, candidate and email. */
 async function liveSubscriptionIds(
   clients: StripeClients,
   accounts: StripeAccount[],
   customerId: string | null,
-  email?: string | null
+  email: string | null | undefined,
+  candidate: ReconcileCandidate | undefined
 ): Promise<string[]> {
   const live: string[] = [];
   for (const account of accounts) {
     const stripe = clients[account]!;
     const customerIds = new Set(customerId ? [customerId] : []);
-    if (email) (await customerIdsByEmail(stripe, email)).forEach((id) => customerIds.add(id));
+    if (candidate?.account === account) customerIds.add(candidate.customerId);
+    if (email) (await customerIdsByEmail(stripe, email, true)).forEach((id) => customerIds.add(id));
     for (const id of customerIds) {
       const subs = await orNothingOnAccount(
         stripe.subscriptions.list({ customer: id, status: 'all', limit: 20 }),
@@ -287,8 +295,10 @@ export async function reconcileProfileSubscription(
   clients: StripeClients,
   userId: string,
   customerId: string | null,
-  email?: string | null
+  email?: string | null,
+  options: { candidate?: ReconcileCandidate; encryptionKey?: string } = {}
 ): Promise<{ active: boolean; status: string; plan?: string }> {
+  const { candidate } = options;
   const findings: AccountFindings[] = [];
   const lifetimeSessions: Partial<Record<StripeAccount, Stripe.Checkout.Session>> = {};
   const subscriptions: Partial<Record<StripeAccount, Stripe.Subscription>> = {};
@@ -311,7 +321,7 @@ export async function reconcileProfileSubscription(
   /** Rule 2: without proof, a UAE object links only a member with no other live subscription anywhere. */
   const linkable = async (account: StripeAccount, proven: boolean, candidateSubscriptionId: string | null) => {
     if (proven || account !== 'ae') return true;
-    live ??= await liveSubscriptionIds(clients, accounts, knownCustomerId, email);
+    live ??= await liveSubscriptionIds(clients, accounts, knownCustomerId, email, candidate);
     const allowed = emailMatchMayLink(live, candidateSubscriptionId);
     if (!allowed) {
       console.log('[stripe] email-matched UAE object ignored: the member has a live subscription', {
@@ -322,11 +332,27 @@ export async function reconcileProfileSubscription(
     }
     return allowed;
   };
+  const emailLookups: Partial<Record<StripeAccount, Promise<string[]>>> = {};
+  /** The candidate (read-only) and the customers with her email; AE also matches the email case-insensitively. */
+  const customersByEmail = (account: StripeAccount) =>
+    (emailLookups[account] ??= (async () => {
+      const ids = candidate?.account === account ? [candidate.customerId] : [];
+      const byEmail = email ? await customerIdsByEmail(clients[account]!, email, account === 'ae') : [];
+      return [...new Set([...ids, ...byEmail])];
+    })());
+  /** A new purchase is announced once it is the object reconcile links. */
+  const notifyFor = (account: StripeAccount, objectCustomerId: string | null): SyncOptions =>
+    candidate?.notifyAdmin && candidate.account === account && candidate.customerId === objectCustomerId
+      ? { notifyAdmin: true, encryptionKey: options.encryptionKey }
+      : {};
 
-  if (knownCustomerId || email) {
+  if (knownCustomerId || email || candidate) {
     for (const account of accounts) {
       const session = await orNothingOnAccount(
-        findLifetimeCheckoutSession(clients[account]!, knownCustomerId, email),
+        findLifetimeCheckoutSession(clients[account]!, [
+          ...(knownCustomerId ? [knownCustomerId] : []),
+          ...(await customersByEmail(account)),
+        ]),
         null
       );
       if (session) lifetimeSessions[account] = session;
@@ -347,7 +373,9 @@ export async function reconcileProfileSubscription(
 
     if (!hasLinkedLifetime(findings)) {
       for (const finding of findings) {
-        const found = await findSubscriptionOnAccount(clients[finding.account]!, finding.account, knownCustomerId, email);
+        const found = await findSubscriptionOnAccount(clients[finding.account]!, finding.account, knownCustomerId, () =>
+          customersByEmail(finding.account)
+        );
         customers[finding.account] = found.customerId;
         if (found.subscription) {
           subscriptions[finding.account] = found.subscription;
@@ -381,7 +409,7 @@ export async function reconcileProfileSubscription(
       userId,
       resolvedCustomerId,
       lifetimeSession,
-      { account: choice.account, accessOnly: choice.accessOnly }
+      { account: choice.account, accessOnly: choice.accessOnly, ...notifyFor(choice.account, sessionCustomerId) }
     );
     return { active: true, status: 'active', plan: 'lifetime' };
   }
@@ -398,6 +426,7 @@ export async function reconcileProfileSubscription(
         account: choice.account,
         clients,
         accessOnly: choice.accessOnly === true,
+        ...notifyFor(choice.account, customerIdOf(subscription.customer) ?? customers[choice.account] ?? null),
       }
     );
     const status = subscription.status === 'trialing' ? 'trial' : 'active';
@@ -697,22 +726,11 @@ export async function findPremiumSubscription(
 
 export async function findLifetimeCheckoutSession(
   stripe: Stripe,
-  customerId: string | null,
-  email?: string | null
+  customerIds: string[]
 ): Promise<Stripe.Checkout.Session | null> {
-  const customerIds = new Set<string>();
-  if (customerId) customerIds.add(customerId);
-
-  if (email) {
-    const customers = await stripe.customers.list({ email: email.trim().toLowerCase(), limit: 10 });
-    for (const customer of customers.data) {
-      customerIds.add(customer.id);
-    }
-  }
-
   const candidates: Stripe.Checkout.Session[] = [];
 
-  for (const id of customerIds) {
+  for (const id of new Set(customerIds)) {
     const sessions = await orNothingOnAccount(
       stripe.checkout.sessions.list({ customer: id, limit: 100, status: 'complete' }),
       { data: [] as Stripe.Checkout.Session[] }

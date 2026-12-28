@@ -21,6 +21,7 @@ type Db = {
 
 function fakeSupabase(db: Db) {
   const writes: Write[] = [];
+  const reads: string[] = [];
   const from = (table: string) => {
     let op: 'select' | 'update' | 'upsert' = 'select';
     let payload: Record<string, unknown> = {};
@@ -30,6 +31,7 @@ function fakeSupabase(db: Db) {
         writes.push({ table, op, payload, filters });
         return { data: null, error: null };
       }
+      reads.push(`${table}:${filters.join(',')}`);
       if (table === 'profiles') return { data: db.profile, error: null };
       if (table === 'app_settings') {
         const key = filters.find((f) => f.startsWith('eq:key='))?.slice('eq:key='.length) ?? '';
@@ -56,7 +58,7 @@ function fakeSupabase(db: Db) {
     };
     return builder;
   };
-  return { client: { from } as unknown as SupabaseClient, writes };
+  return { client: { from } as unknown as SupabaseClient, writes, reads };
 }
 
 const missing = () => Promise.reject({ code: 'resource_missing' });
@@ -79,7 +81,7 @@ function sub(id: string, status: string): Record<string, unknown> {
 function fakeStripe(opts: { subs?: Record<string, unknown>[]; customerMissing?: boolean }) {
   const subs = opts.subs ?? [];
   return {
-    customers: { list: () => Promise.resolve({ data: [] }) },
+    customers: { list: () => Promise.resolve({ data: [] }), search: () => Promise.resolve({ data: [] }) },
     checkout: { sessions: { list: () => (opts.customerMissing ? missing() : Promise.resolve({ data: [] })) } },
     subscriptions: {
       list: () => (opts.customerMissing ? missing() : Promise.resolve({ data: subs })),
@@ -93,14 +95,31 @@ function fakeStripe(opts: { subs?: Record<string, unknown>[]; customerMissing?: 
 
 type Customer = { subs?: Record<string, unknown>[]; sessions?: Record<string, unknown>[] };
 
-/** A Stripe account that only knows its own customers; any other id is resource_missing. */
-function fakeAccount(customers: Record<string, Customer>, byEmail: Record<string, string[]> = {}) {
+/**
+ * A Stripe account that only knows its own customers; any other id is resource_missing.
+ * Like Stripe, list({ email }) is case-sensitive and search is case-insensitive but may lag.
+ */
+function fakeAccount(
+  customers: Record<string, Customer>,
+  byEmail: Record<string, string[]> = {},
+  opts: { searchLags?: boolean } = {}
+) {
   const known = (id: string) => customers[id];
   const allSubs = Object.values(customers).flatMap((c) => c.subs ?? []);
+  const searches: string[] = [];
   return {
+    searches,
     customers: {
       list: ({ email }: { email: string }) =>
         Promise.resolve({ data: (byEmail[email] ?? []).map((id) => ({ id })) }),
+      search: ({ query }: { query: string }) => {
+        searches.push(query);
+        const wanted = /^email:'(.*)'$/.exec(query)?.[1]?.toLowerCase();
+        const ids = opts.searchLags
+          ? []
+          : Object.entries(byEmail).flatMap(([e, list]) => (e.toLowerCase() === wanted ? list : []));
+        return Promise.resolve({ data: ids.map((id) => ({ id })) });
+      },
     },
     checkout: {
       sessions: {
@@ -488,3 +507,112 @@ Deno.test('N2: a UAE lifetime session with only client_reference_id does not sto
   assertEquals(updates[0].stripe_subscription_id, 'sub_fr');
   assertEquals(updates.some((u) => 'stripe_account' in u || u.stripe_customer_id === 'cus_buyer'), false);
 });
+
+const marie = 'marie@test.local';
+const typedMarie = 'Marie@test.local';
+const lapsedMarie = () =>
+  fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: null, subscription_status: 'none', email: marie },
+  });
+const frCanceled = () =>
+  fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'canceled'), customer: 'cus_FR' }] } }, { [marie]: ['cus_FR'] });
+const aeTypedWithCapital = (opts: { searchLags?: boolean } = {}) =>
+  fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [typedMarie]: ['cus_AE2'] }, opts);
+
+Deno.test('F1: the event customer is read as a candidate when Stripe stored a capitalised email and search lags', async () => {
+  const { client, writes } = lapsedMarie();
+  const clients: StripeClients = { fr: frCanceled(), ae: aeTypedWithCapital({ searchLags: true }) };
+  const result = await reconcileProfileSubscription(client, clients, userId, null, marie, {
+    candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: false },
+  });
+  assertEquals(result, { active: true, status: 'active' });
+  assertLinkedToUae(writes);
+});
+
+Deno.test('F1: without a candidate, the AE customer stored with a capitalised email is still found', async () => {
+  const { client, writes } = lapsedMarie();
+  const clients: StripeClients = { fr: frCanceled(), ae: aeTypedWithCapital() };
+  const result = await reconcileProfileSubscription(client, clients, userId, null, marie);
+  assertEquals(result, { active: true, status: 'active' });
+  assertLinkedToUae(writes);
+});
+
+Deno.test('F1: a live FR sub under a capitalised email blocks an email-matched UAE link', async () => {
+  const { client, writes } = lapsedMarie();
+  const clients: StripeClients = {
+    fr: fakeAccount(
+      {
+        cus_FR: { subs: [{ ...sub('sub_fr', 'canceled'), customer: 'cus_FR' }] },
+        cus_FR2: { subs: [{ ...sub('sub_fr2', 'active'), customer: 'cus_FR2' }] },
+      },
+      { [marie]: ['cus_FR'], [typedMarie]: ['cus_FR2'] }
+    ),
+    ae: fakeAccount({ cus_AE2: { subs: [{ ...sub('sub_AE', 'active'), customer: 'cus_AE2' }] } }, { [marie]: ['cus_AE2'] }),
+  };
+  await reconcileProfileSubscription(client, clients, userId, null, marie, {
+    candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: false },
+  });
+  for (const w of writes) {
+    assertEquals(w.payload.stripe_subscription_id === 'sub_AE', false);
+    assertEquals(w.payload.stripe_customer_id === 'cus_AE2', false);
+    assertEquals('stripe_account' in w.payload, false);
+  }
+});
+
+Deno.test('F1: the candidate is read-only: refused, it is never written', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: 'sub_fr', subscription_status: 'active', email: marie },
+  });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'active'), customer: 'cus_FR' }] } }, { [marie]: ['cus_FR'] }),
+    ae: aeTypedWithCapital({ searchLags: true }),
+  };
+  await reconcileProfileSubscription(client, clients, userId, null, marie, {
+    candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: true },
+    encryptionKey: 'k',
+  });
+  assertEquals(writes.some((w) => w.payload.stripe_customer_id === 'cus_AE2' || w.payload.stripe_subscription_id === 'sub_AE'), false);
+});
+
+Deno.test('F2: a brand-new profile is not linked to a UAE purchase while an unlinked FR sub found by email still bills', async () => {
+  const { client, writes } = fakeSupabase({ profile: { email: marie } });
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FRx: { subs: [{ ...sub('sub_frx', 'active'), customer: 'cus_FRx' }] } }, { [marie]: ['cus_FRx'] }),
+    ae: aeTypedWithCapital({ searchLags: true }),
+  };
+  await reconcileProfileSubscription(client, clients, userId, null, marie, {
+    candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: true },
+  });
+  for (const w of writes) {
+    assertEquals(w.payload.stripe_subscription_id === 'sub_AE', false);
+    assertEquals(w.payload.stripe_customer_id === 'cus_AE2', false);
+    assertEquals('stripe_account' in w.payload, false);
+  }
+});
+
+Deno.test('F2: a brand-new buyer on the UAE payment link is linked by reconcile and the admin is notified', async () => {
+  const { client, writes, reads } = fakeSupabase({ profile: { email: marie } });
+  const clients: StripeClients = { fr: fakeAccount({}, {}), ae: aeTypedWithCapital({ searchLags: true }) };
+  const result = await reconcileProfileSubscription(client, clients, userId, null, marie, {
+    candidate: { account: 'ae', customerId: 'cus_AE2', notifyAdmin: true },
+    encryptionKey: 'k',
+  });
+  assertEquals(result, { active: true, status: 'active' });
+  assertLinkedToUae(writes);
+  assertEquals(reads.includes('app_settings:eq:key=subscription_notify_email'), true);
+});
+
+Deno.test('a reconcile that is not about a new purchase never notifies the admin', async () => {
+  const { client, reads } = lapsedMarie();
+  const clients: StripeClients = { fr: frCanceled(), ae: aeTypedWithCapital() };
+  await reconcileProfileSubscription(client, clients, userId, null, marie, { encryptionKey: 'k' });
+  assertEquals(reads.includes('app_settings:eq:key=subscription_notify_email'), false);
+});
+
+Deno.test('transition: an FR-only reconcile never calls Stripe search', async () => {
+  const { client } = fakeSupabase({ profile: { stripe_customer_id: 'cus_FR', email: marie } });
+  const fr = fakeAccount({ cus_FR: { subs: [sub('sub_fr', 'canceled')] } }, { [typedMarie]: ['cus_FR2'] });
+  await reconcileProfileSubscription(client, { fr }, userId, 'cus_FR', marie);
+  assertEquals((fr as unknown as { searches: string[] }).searches, []);
+});
+

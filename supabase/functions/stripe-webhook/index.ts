@@ -132,7 +132,10 @@ Deno.serve(async (req) => {
         { notifyAdmin: true, encryptionKey, account: route.account }
       );
     } else if (route.kind === 'reconcile') {
-      await reconcileProfileSubscription(supabase, clients, route.userId, route.customerId, route.email);
+      await reconcileProfileSubscription(supabase, clients, route.userId, route.customerId, route.email, {
+        candidate: route.candidate,
+        encryptionKey,
+      });
     } else if (route.reason) {
       console.error('[stripe-webhook]', route.reason);
     }
