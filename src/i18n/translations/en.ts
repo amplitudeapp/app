@@ -3,8 +3,6 @@ export const en = {
     expiredTitle: 'No active access',
     expiredBody:
       'We couldn’t find active access for this account. If your access was just activated, wait a moment and try again.',
-    pendingSupportBody:
-      'We received a payment with your email address, but our team needs to link it to your account. Write to contact@amplitudeapp.fr and we will activate your access without a new payment.',
     retryCta: 'Try again',
   },
   common: {

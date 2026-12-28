@@ -3,8 +3,6 @@ export const fr = {
     expiredTitle: 'Accès inactif',
     expiredBody:
       'Nous ne trouvons pas d’accès actif pour ce compte. Si votre accès vient d’être activé, patientez un instant puis réessayez.',
-    pendingSupportBody:
-      'Nous avons bien reçu un paiement à votre adresse e-mail, mais il doit être relié à votre compte par notre équipe. Écrivez-nous à contact@amplitudeapp.fr : nous activons votre accès sans nouveau paiement.',
     retryCta: 'Réessayer',
   },
   common: {
