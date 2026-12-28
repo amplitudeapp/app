@@ -99,6 +99,20 @@ function provenBy(
   return customerId && profile?.stripe_customer_id === customerId ? 'customer' : 'email';
 }
 
+/**
+ * Anyone can put client_reference_id on a Payment Link URL, so on AE it weighs no more
+ * than an email; FR keeps today's behaviour.
+ */
+function checkoutClaim(
+  metadataUserId: string | null,
+  userId: string | null,
+  eventAccount: StripeAccount
+): GuardInput['identifiedBy'] {
+  if (metadataUserId) return 'metadata';
+  if (userId && eventAccount === 'fr') return 'metadata';
+  return 'email';
+}
+
 function isIgnored(
   event: EventLike,
   eventAccount: StripeAccount,
@@ -127,20 +141,22 @@ export async function routeStripeEvent(
 ): Promise<WebhookRoute> {
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as CheckoutSessionLike;
-    const metadataUserId = session.metadata?.supabase_user_id ?? session.client_reference_id ?? null;
+    const metadataUserId = session.metadata?.supabase_user_id ?? null;
     const subscriptionId = refId(session.subscription);
     const customerId = refId(session.customer);
-    let userId = metadataUserId;
+    let userId = metadataUserId ?? session.client_reference_id ?? null;
+    let claimedBy = checkoutClaim(metadataUserId, userId, eventAccount);
     let checkoutEmail: string | null = null;
 
     if (!userId) {
       checkoutEmail = await lookups.checkoutEmail(session);
       if (checkoutEmail) userId = await lookups.userIdFromEmail(checkoutEmail);
+      claimedBy = 'email';
     }
 
     if (userId) {
       const profile = await lookups.profileById(userId);
-      const identifiedBy = provenBy(metadataUserId ? 'metadata' : 'email', profile, customerId);
+      const identifiedBy = provenBy(claimedBy, profile, customerId);
       if (isIgnored(event, eventAccount, subscriptionId, checkoutEventStatus(session), profile, identifiedBy)) {
         return ignored(event, eventAccount, subscriptionId, profile);
       }

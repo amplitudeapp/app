@@ -281,12 +281,9 @@ export async function reconcileProfileSubscription(
         null
       );
       if (session) lifetimeSessions[account] = session;
+      // client_reference_id can be set by anyone through a Payment Link URL: it proves nothing.
       const proven =
-        session !== null &&
-        sameMember(
-          customerIdOf(session.customer),
-          session.metadata?.supabase_user_id ?? session.client_reference_id
-        );
+        session !== null && sameMember(customerIdOf(session.customer), session.metadata?.supabase_user_id);
       findings.push({
         account,
         hasLifetime: Boolean(session),

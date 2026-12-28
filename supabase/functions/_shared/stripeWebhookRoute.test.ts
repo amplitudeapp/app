@@ -267,3 +267,56 @@ describe('R2: an email match on AE never stores a customer id', () => {
     expect(route).toMatchObject({ kind: 'sync_subscription', customerId: 'cus_AE', account: 'ae' });
   });
 });
+
+describe('N2: a client_reference_id set on a UAE payment link proves nothing', () => {
+  const victim = (overrides: Partial<WebhookProfile> = {}) => ({
+    ...profile({ stripe_subscription_id: 'sub_fr', subscription_status: 'active' }),
+    stripe_customer_id: 'cus_FR',
+    ...overrides,
+  });
+
+  it('a UAE lifetime session carrying only her user id is ignored for a paying FR member', async () => {
+    const route = await routeStripeEvent(
+      checkoutEvent({ mode: 'payment', subscription: null, customer: 'cus_buyer', client_reference_id: 'user_1' }),
+      'ae',
+      lookups({ byId: victim() })
+    );
+    expect(route.kind).toBe('ignore');
+  });
+
+  it('a UAE subscription session carrying only her user id is ignored for a lapsed member with a customer', async () => {
+    const route = await routeStripeEvent(
+      checkoutEvent({ customer: 'cus_buyer', client_reference_id: 'user_1' }),
+      'ae',
+      lookups({ byId: victim({ stripe_subscription_id: null, subscription_status: 'none' }) })
+    );
+    expect(route.kind).toBe('ignore');
+  });
+
+  it('client_reference_id with the same customer still counts as the same member', async () => {
+    const route = await routeStripeEvent(
+      checkoutEvent({ customer: 'cus_FR', client_reference_id: 'user_1' }),
+      'ae',
+      lookups({ byId: victim() })
+    );
+    expect(route).toMatchObject({ kind: 'sync_subscription', account: 'ae', customerId: 'cus_FR' });
+  });
+
+  it('metadata.supabase_user_id still proves the member', async () => {
+    const route = await routeStripeEvent(
+      checkoutEvent({ customer: 'cus_AE', client_reference_id: 'user_1', metadata: { supabase_user_id: 'user_1' } }),
+      'ae',
+      lookups({ byId: victim() })
+    );
+    expect(route).toMatchObject({ kind: 'sync_subscription', account: 'ae' });
+  });
+
+  it('a brand-new member found by client_reference_id on AE is still activated', async () => {
+    const route = await routeStripeEvent(
+      checkoutEvent({ customer: 'cus_AE', client_reference_id: 'user_1' }),
+      'ae',
+      lookups({ byId: victim({ stripe_customer_id: null, stripe_subscription_id: null, subscription_status: 'none' }) })
+    );
+    expect(route).toMatchObject({ kind: 'sync_subscription', account: 'ae' });
+  });
+});

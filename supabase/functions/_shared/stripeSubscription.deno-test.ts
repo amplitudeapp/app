@@ -438,3 +438,20 @@ Deno.test('N1: once support adds her user id to the UAE subscription metadata, i
   assertEquals(update.stripe_subscription_id, 'sub_AE');
   assertEquals(update.stripe_account, 'ae');
 });
+
+Deno.test('N2: a UAE lifetime session with only client_reference_id does not stop the subscription search or move her', async () => {
+  const { client, writes } = fakeSupabase({
+    profile: { stripe_customer_id: 'cus_FR', stripe_subscription_id: 'sub_fr', email },
+  });
+  const forged = { ...lifetimeSession('cus_buyer'), client_reference_id: userId };
+  const clients: StripeClients = {
+    fr: fakeAccount({ cus_FR: { subs: [{ ...sub('sub_fr', 'active'), customer: 'cus_FR' }] } }, { [email]: ['cus_FR'] }),
+    ae: fakeAccount({ cus_buyer: { sessions: [forged] } }, { [email]: ['cus_buyer'] }),
+  };
+  const result = await reconcileProfileSubscription(client, clients, userId, 'cus_FR', email);
+  assertEquals(result, { active: true, status: 'active' });
+  const updates = profileUpdates(writes);
+  assertEquals(updates.length, 1);
+  assertEquals(updates[0].stripe_subscription_id, 'sub_fr');
+  assertEquals(updates.some((u) => 'stripe_account' in u || u.stripe_customer_id === 'cus_buyer'), false);
+});
