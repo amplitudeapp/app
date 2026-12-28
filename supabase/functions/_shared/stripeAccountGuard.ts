@@ -111,6 +111,25 @@ export function portalAccountFor(profile: { stripe_account?: string | null } | n
   return asStripeAccount(profile?.stripe_account);
 }
 
+/** Without the client of the account that bills the member, "nothing found" is not proof of nothing. */
+export function canReconcileWith(profileAccount: unknown, configured: StripeAccount[]): boolean {
+  return asStripeAccount(profileAccount) !== 'ae' || configured.includes('ae');
+}
+
+/** The member's own account, or null: never fall back to the other account. */
+export function syncAccountFor(profileAccount: unknown, configured: StripeAccount[]): StripeAccount | null {
+  const own = asStripeAccount(profileAccount);
+  return configured.includes(own) ? own : null;
+}
+
+/** An AE member keeps access from a leftover FR subscription but is never linked back to it. */
+export function subscriptionLinkFor(
+  profileAccount: unknown,
+  subscriptionAccount: StripeAccount
+): 'link' | 'access_only' {
+  return asStripeAccount(profileAccount) === 'ae' && subscriptionAccount === 'fr' ? 'access_only' : 'link';
+}
+
 /** Migration is one-way: the column is only ever written to move a member to AE. */
 export function stripeAccountPatch(account: StripeAccount): { stripe_account?: 'ae' } {
   return account === 'ae' ? { stripe_account: 'ae' } : {};
