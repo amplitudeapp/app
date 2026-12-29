@@ -339,6 +339,13 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 [functions.stripe-webhook]
 verify_jwt = false
 
+# Both check the member session themselves with auth.getUser().
+[functions.sync-stripe-subscription]
+verify_jwt = false
+
+[functions.create-stripe-portal]
+verify_jwt = false
+
 [functions.check-auth-email]
 verify_jwt = false
 

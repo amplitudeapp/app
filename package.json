@@ -65,7 +65,7 @@
     "supabase:deploy:auth": "npx supabase@latest functions deploy check-auth-email setup-initial-password reset-password-otp --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv",
     "supabase:deploy:stripe": "npm run supabase:deploy:stripe-webhook && npm run supabase:deploy:stripe-member",
     "supabase:deploy:stripe-webhook": "npx supabase@latest functions deploy stripe-webhook --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv",
-    "supabase:deploy:stripe-member": "npx supabase@latest functions deploy sync-stripe-subscription create-stripe-portal --project-ref wiauetxhzdfjurlpiwkv"
+    "supabase:deploy:stripe-member": "npx supabase@latest functions deploy sync-stripe-subscription create-stripe-portal --no-verify-jwt --project-ref wiauetxhzdfjurlpiwkv"
   },
   "private": true,
   "overrides": {
